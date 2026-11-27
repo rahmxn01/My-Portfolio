@@ -89,5 +89,62 @@
       "title": "Delivery",
       "description": "Prepare the final files for the formats we agreed on."
     }
-  ]
+  ],
+  "professionalDetails": {
+    "experience": [
+      {
+        "title": "Video Editor",
+        "organization": "Dhruva Brand Consultants",
+        "employment": "Full-time",
+        "period": "Sep 2026 – Present",
+        "location": "Pune District, Maharashtra, India · Hybrid",
+        "description": "Edit short- and long-form brand videos for social media and digital campaigns, including motion graphics, colour grading, and sound design. Work with creative and marketing teams to adapt content for different platforms."
+      },
+      {
+        "title": "Freelance Graphic Designer",
+        "organization": "Srajan College Of Design",
+        "employment": "Internship",
+        "period": "Jun 2024 – Present",
+        "location": "Pune District, Maharashtra, India · Remote"
+      },
+      {
+        "title": "Graphic Designer, Video Editor & Brand Designer",
+        "organization": "Independent Freelance Graphic & Motion Designer",
+        "employment": "Freelance",
+        "period": "Oct 2019 – Present",
+        "location": "Delhi, India · Remote",
+        "description": "Created 500+ design assets, including visual identities, social media campaigns, and marketing materials. Edit promotional videos and Instagram Reels for clients in hospitality, education, retail, and startups."
+      }
+    ],
+    "education": [
+      {
+        "title": "Bachelor’s degree",
+        "organization": "Savitribai Phule Pune University",
+        "period": "Jun 2024 – Jun 2027",
+        "description": "Animation, Interactive Technology, Video Graphics and Special Effects"
+      }
+    ],
+    "skills": [
+      "DaVinci Resolve",
+      "Adobe Creative Suite",
+      "CorelDRAW",
+      "Storytelling",
+      "Digital Marketing",
+      "Video Editing",
+      "Adobe InDesign",
+      "User Interface Design",
+      "Typography",
+      "Print Design",
+      "Visual Identity",
+      "Social Media Graphic Design",
+      "Motion Graphics",
+      "Logo Design",
+      "Branding",
+      "Adobe Premiere Pro",
+      "Adobe After Effects",
+      "Adobe Illustrator",
+      "Adobe Photoshop",
+      "Graphic Design"
+    ]
+  }
 }
