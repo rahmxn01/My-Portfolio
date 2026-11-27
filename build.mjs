@@ -116,9 +116,14 @@ function professionalHistory(title, entries, id) {
   return `<section class="career-panel glass" aria-labelledby="${id}">
     <h2 id="${id}">${esc(title)}</h2>
     <ol class="career-list">${entries.map(({title, organization, employment, period, location, description}) => `<li>
-      <h3>${esc(title)}</h3><p class="career-organization">${esc([organization, employment].filter(Boolean).join(' · '))}</p>
-      ${period || location ? '<p class="career-meta">' + esc([period, location].filter(Boolean).join(' · ')) + '</p>' : ''}
-      ${description ? '<p class="career-description">' + esc(description) + '</p>' : ''}
+      <div class="career-entry">
+        <h3>${esc(title)}</h3>
+        <p class="career-organization">${esc([organization, employment].filter(Boolean).join(' · '))}</p>
+      </div>
+      ${period || location || description ? `<div class="career-details">
+        ${period || location ? '<p class="career-meta">' + esc([period, location].filter(Boolean).join(' · ')) + '</p>' : ''}
+        ${description ? '<p class="career-description">' + esc(description) + '</p>' : ''}
+      </div>` : ''}
     </li>`).join('')}</ol>
   </section>`;
 }
