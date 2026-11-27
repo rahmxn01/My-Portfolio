@@ -230,6 +230,7 @@ const tiltAllowed = matchMedia('(hover: hover) and (pointer: fine) and (prefers-
 const tiltProfiles = {
   portrait: {angle: 17, shift: 12, lift: 8},
   card: {angle: 13, shift: 7, lift: 6},
+  career: {angle: 3, shift: 0, lift: 2},
   reel: {angle: 6, shift: 0, lift: 3},
 };
 const tiltVariables = ['--tilt-x','--tilt-y','--tilt-lift','--shift-x','--shift-y','--light-x','--light-y'];
