@@ -111,6 +111,32 @@ const bio = `<section class="shell biography-section" id="about" data-reveal>
   </aside>
 </section>`;
 
+function professionalHistory(title, entries, id) {
+  if (!entries.length) return '';
+  return `<section class="career-panel glass" aria-labelledby="${id}">
+    <h2 id="${id}">${esc(title)}</h2>
+    <ol class="career-list">${entries.map(({title, organization, employment, period, location, description}) => `<li>
+      <h3>${esc(title)}</h3><p class="career-organization">${esc([organization, employment].filter(Boolean).join(' · '))}</p>
+      ${period || location ? '<p class="career-meta">' + esc([period, location].filter(Boolean).join(' · ')) + '</p>' : ''}
+      ${description ? '<p class="career-description">' + esc(description) + '</p>' : ''}
+    </li>`).join('')}</ol>
+  </section>`;
+}
+
+const {experience = [], education = [], skills = []} = site.professionalDetails ?? {};
+const skillPanel = skills.length ? `<section class="career-panel glass" aria-labelledby="skills-heading">
+  <h2 id="skills-heading">Skills</h2>
+  <ul class="skill-list">${skills.map(skill => '<li>' + esc(skill) + '</li>').join('')}</ul>
+</section>` : '';
+const professionalDetails = experience.length || education.length || skills.length
+  ? `<div class="shell career-section" data-reveal>
+      ${professionalHistory('Experience', experience, 'experience-heading')}
+      ${education.length || skills.length
+        ? `<div class="career-secondary">${professionalHistory('Education', education, 'education-heading')}${skillPanel}</div>`
+        : ''}
+    </div>`
+  : '';
+
 const reel = `<a class="reel-tile glass" data-tilt="reel" href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4">
   <img src="/assets/hero.webp" alt="" loading="lazy" width="1600" height="680">
   <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>Play cinematography reel</span></span>
@@ -146,6 +172,7 @@ const home = `<section class="about-hero shell glass" aria-labelledby="hero-head
   <a href="/services/#cinematography"><span class="discipline-mark cinema-mark" aria-hidden="true"></span>Cinematography</a>
 </div>
 ${bio}
+${professionalDetails}
 ${spotlight}
 <section class="shell home-reel" data-reveal><div class="reel-copy">${tag('In motion')}<h2>See the work<br>in motion.</h2><p>Selected scenes from my cinematography and editing portfolio.</p>${pill('/work/film/','Browse video work')}</div>${reel}</section>
 ${contactStrip}`;
