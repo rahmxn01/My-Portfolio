@@ -4,7 +4,7 @@ const themeColor = document.querySelector('meta[name="theme-color"]');
 function syncTheme() {
   const light = root.dataset.theme === 'light';
   themeToggle.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
-  themeColor.content = light ? '#f7eff9' : '#100d16';
+  themeColor.content = light ? '#f7eff9' : '#170b10';
 }
 themeToggle.hidden = false;
 syncTheme();
@@ -227,23 +227,61 @@ if ('IntersectionObserver' in window && !reduced.matches) {
 }
 
 const tiltAllowed = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-const tiltElements = document.querySelectorAll('[data-tilt]');
-function resetTilt(element) {
-  element.classList.remove('tilt-active');
-  element.style.removeProperty('--tilt-x');
-  element.style.removeProperty('--tilt-y');
-}
-for (const element of tiltElements) {
+const tiltProfiles = {
+  portrait: {angle: 17, shift: 12, lift: 8},
+  card: {angle: 13, shift: 7, lift: 6},
+  reel: {angle: 6, shift: 0, lift: 3},
+};
+const tiltVariables = ['--tilt-x','--tilt-y','--tilt-lift','--shift-x','--shift-y','--light-x','--light-y'];
+const tiltResets = [];
+const clamp = (value) => Math.min(1, Math.max(-1, value));
+
+for (const element of document.querySelectorAll('[data-tilt]')) {
+  const profile = tiltProfiles[element.dataset.tilt] ?? tiltProfiles.card;
+  let bounds;
+  let pointer;
+  let frame = 0;
+
+  function reset() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    bounds = undefined;
+    pointer = undefined;
+    element.classList.remove('tilt-active');
+    for (const property of tiltVariables) element.style.removeProperty(property);
+  }
+
+  function applyTilt() {
+    frame = 0;
+    bounds ||= element.getBoundingClientRect();
+    const x = clamp(2 * (pointer.clientX - bounds.left) / bounds.width - 1);
+    const y = clamp(2 * (pointer.clientY - bounds.top) / bounds.height - 1);
+    const styles = [
+      (-y * profile.angle).toFixed(2) + 'deg',
+      (x * profile.angle).toFixed(2) + 'deg',
+      -profile.lift + 'px',
+      (-x * profile.shift).toFixed(2) + 'px',
+      (-y * profile.shift).toFixed(2) + 'px',
+      ((x + 1) * 50).toFixed(1) + '%',
+      ((y + 1) * 50).toFixed(1) + '%',
+    ];
+    element.classList.add('tilt-active');
+    tiltVariables.forEach((property, index) => element.style.setProperty(property, styles[index]));
+  }
+
   element.addEventListener('pointermove', (event) => {
     if (!tiltAllowed.matches || event.pointerType === 'touch') return;
-    const bounds = element.getBoundingClientRect();
-    const horizontal = (event.clientX - bounds.left) / bounds.width - .5;
-    const vertical = (event.clientY - bounds.top) / bounds.height - .5;
-    element.classList.add('tilt-active');
-    element.style.setProperty('--tilt-x', (vertical * -10).toFixed(2) + 'deg');
-    element.style.setProperty('--tilt-y', (horizontal * 10).toFixed(2) + 'deg');
+    pointer = event;
+    if (!frame) frame = requestAnimationFrame(applyTilt);
   }, {passive:true});
-  element.addEventListener('pointerleave', () => resetTilt(element));
-  element.addEventListener('pointercancel', () => resetTilt(element));
+  element.addEventListener('pointerleave', reset);
+  element.addEventListener('pointercancel', reset);
+  tiltResets.push(reset);
 }
-tiltAllowed.addEventListener('change', () => tiltElements.forEach(resetTilt));
+
+function resetTilt() {
+  tiltResets.forEach(reset => reset());
+}
+tiltAllowed.addEventListener('change', resetTilt);
+window.addEventListener('resize', resetTilt);
+window.addEventListener('pagehide', resetTilt);
