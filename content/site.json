@@ -53,5 +53,41 @@
     "1TCMRcOTj1vL92Ay4v0KJkdXLkKBV6-59",
     "1GwFNbgXcw6ictynV4IG39xK-wCfx6mDh",
     "1zcStyARVM5_F0AN4zebpeNUAVixdCEOH"
+  ],
+  "linkedin": "https://www.linkedin.com/in/shaquib-rahman-94b8b8283/",
+  "spotlight": [
+    {
+      "type": "design",
+      "id": "210050213",
+      "summary": "A movie poster built around a science-fiction premise."
+    },
+    {
+      "type": "design",
+      "id": "208768409",
+      "summary": "Logo design and identity mockups."
+    },
+    {
+      "type": "film",
+      "id": "1GwFNbgXcw6ictynV4IG39xK-wCfx6mDh",
+      "summary": "A long-form edit about Malaysia Airlines Flight 370."
+    }
+  ],
+  "approach": [
+    {
+      "title": "Brief",
+      "description": "Define the audience, deliverables, and deadline."
+    },
+    {
+      "title": "Direction",
+      "description": "Agree on a visual direction and the story the work needs to tell."
+    },
+    {
+      "title": "Production",
+      "description": "Develop the design or edit and review it together."
+    },
+    {
+      "title": "Delivery",
+      "description": "Prepare the final files for the formats we agreed on."
+    }
   ]
 }
