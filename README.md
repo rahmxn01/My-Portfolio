@@ -1,0 +1,65 @@
+# Rahman portfolio
+
+A static creative portfolio for Shaquib Rahman. The source uses HTML, CSS, modern browser JavaScript and a dependency-free Node.js build. The open-source Barlow Condensed and DM Sans fonts are bundled with their licenses. The finished site serves regular static files and requires no OpenAI account, API, database or paid service.
+
+## Preview locally
+
+Install Node.js 22 or later. In the project directory, run:
+
+```sh
+node build.mjs
+python -m http.server 8769 --bind 127.0.0.1 --directory dist
+```
+
+Open [the local preview](http://127.0.0.1:8769/). Run the build again after changing content, styles or assets. Cloudflare serves the production site's custom headers and error page. The Python preview serves the HTML, CSS, scripts and assets.
+
+## Publish with GitHub and Cloudflare Pages
+
+1. Create an empty repository in your personal GitHub account, for example **rahman-portfolio**. A private repository works with the Pages Git integration. Upload these source files at the repository root by committing them with Git. If uploading through the GitHub website, extract the ZIP and upload its contents, including `public` and `content`.
+2. In [Cloudflare Workers & Pages](https://dash.cloudflare.com/), choose **Create application**, select **Pages**, and select the option to import an existing Git repository. Connect GitHub and select the portfolio repository. Give the integration access to this repo.
+3. Use these build settings.
+
+   | Setting | Value |
+   | --- | --- |
+   | Production branch | `main` |
+   | Framework preset | `None` |
+   | Build command | `node build.mjs` |
+   | Build output directory | `dist` |
+   | Root directory | Repository root |
+   | Production environment variable | `SITE_URL` set to the exact production HTTPS URL |
+
+4. Deploy on the free plan. Cloudflare shows the assigned `pages.dev` address in the project dashboard. If you need to deploy once to get that address, add `SITE_URL` as a production build variable after the first deployment, then rebuild. The production URL enables canonical tags, absolute social images and the sitemap. If the default branch is different, set the `PRODUCTION_BRANCH` build variable to that branch name as well.
+5. Check the homepage, About page, galleries, email and WhatsApp links on the live address. Test a Drive player in a signed-out browser. Push later changes to the production branch to redeploy automatically.
+
+For a new empty GitHub repository, the equivalent upload commands are:
+
+```sh
+git init -b main
+git add .
+git commit -m "Build Rahman portfolio"
+git remote add origin https://github.com/YOUR-USERNAME/rahman-portfolio.git
+git push -u origin main
+```
+
+[Cloudflare Pages Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/) · [Static sites](https://developers.cloudflare.com/pages/framework-guides/deploy-anything/) · [Free plan file limits](https://developers.cloudflare.com/pages/platform/limits/)
+
+## Update the portfolio
+
+| Change | Where to edit |
+| --- | --- |
+| Contact details, services, biography, featured projects | `content/site.json` |
+| Project names, categories, artwork and video sources | `content/work.json` |
+| Add or replace local media | `public/assets/` |
+| Colors, type, layout and animations | `public/site.css` |
+| Theme, gallery filters and media dialog behavior | `public/theme.js` and `public/site.js` |
+| Page markup and search metadata | `build.mjs` |
+
+A design entry needs an `id`, `title`, `category`, `image` filename and a project `url`. A film entry uses the Google Drive file ID as `id` and the Drive viewing URL as `url`. Keep those files viewable to anyone with the link for embedded playback. Compress thumbnail images to WebP and put them in `public/assets`. The stills gallery uses the images for cinematography entries. To use a standalone photo archive later, add its own entries and update the stills gallery data in `build.mjs`. Use descriptive titles for accessible gallery entries. For assets directly on Pages, keep each file under 25 MiB.
+
+## Portfolio sources
+
+Carrd supplies the profile, biography, contact details and original portfolio links. The design archive contains 44 locally stored Behance covers linked to their full projects. The film archive indexes 62 videos from the linked long-form, cinematography, interiors and motion graphics folders. The stills gallery uses frames from those works. The linked Drive collections contain no standalone photos. The homepage reel, portrait, all gallery covers and video thumbnails are stored with the site. Longer original videos are played through Google Drive, and full design case studies remain available through Behance.
+
+The site uses Rahman's work and an original interface. Fonts retain their respective SIL Open Font Licenses. Creative work retains the rights of its respective owners.
+
+[Main Carrd portfolio](https://rahmanicfolio.carrd.co/) · [Video Carrd](https://rahmansportfolio.carrd.co/) · [Cinematography Carrd](https://rahmanography.carrd.co/) · [Behance](https://www.behance.net/shaquibkhan1)
