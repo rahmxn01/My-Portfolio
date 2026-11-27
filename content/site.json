@@ -1,0 +1,63 @@
+{
+  "name": "Shaquib Rahman",
+  "brand": "Rahman.",
+  "location": "New Delhi, India",
+  "email": "shaquibr740@gmail.com",
+  "whatsapp": "https://wa.me/918625093796?text=Hi%2C%20I%20came%20across%20your%20portfolio%20and%20would%20like%20to%20discuss%20a%20project.",
+  "instagram": "https://www.instagram.com/rahman.archives/",
+  "behance": "https://www.behance.net/shaquibkhan1",
+  "description": "Portfolio of Shaquib Rahman, an independent graphic designer, video editor and cinematographer in New Delhi, India.",
+  "bio": [
+    "I’m Shaquib Rahman, an independent graphic designer, video editor and cinematographer based in New Delhi, India. I’ve spent over five years helping creators and brands turn their ideas into visual work.",
+    "My practice covers visual identity, posters, thumbnails, YouTube videos and short-form edits. I bring storytelling, design principles and precise timing to each project, with audience attention in mind from the first frame.",
+    "Behind the camera, I work with motion, color and sound to carry a story from the first idea through the final frame."
+  ],
+  "services": [
+    {
+      "name": "Graphic design",
+      "description": "Visual identities, posters, campaign artwork and thumbnails built around the idea they need to communicate.",
+      "items": [
+        "Identity & logos",
+        "Poster & cover art",
+        "Campaign graphics",
+        "Thumbnails"
+      ]
+    },
+    {
+      "name": "Video & motion",
+      "description": "Long-form edits and short-form work shaped by rhythm, clear storytelling and motion graphics.",
+      "items": [
+        "YouTube editing",
+        "Reels & shorts",
+        "Motion graphics",
+        "Color & sound"
+      ]
+    },
+    {
+      "name": "Cinematography",
+      "description": "Shot and edited stories that find atmosphere in food, places and everyday moments.",
+      "items": [
+        "Creative direction",
+        "Cinematography",
+        "Social films",
+        "Visual storytelling"
+      ]
+    }
+  ],
+  "featuredDesign": [
+    "210050213",
+    "207765815",
+    "208768409"
+  ],
+  "featuredFilm": [
+    "1TCMRcOTj1vL92Ay4v0KJkdXLkKBV6-59",
+    "1GwFNbgXcw6ictynV4IG39xK-wCfx6mDh",
+    "1zcStyARVM5_F0AN4zebpeNUAVixdCEOH"
+  ],
+  "featuredStills": [
+    "1NhPHM2z7aKYZCLCqOiPq-KzH9ykE5KWf",
+    "1wj-yMY5fApUEcQyMihUcbGGVSg5RlTyP",
+    "1jxsLdqmmoQnP5meYLJkJx_RmMYhl1qZS",
+    "1ZldOO4GxZEnCBUqPGzVyvD8cECH-q05_"
+  ]
+}
