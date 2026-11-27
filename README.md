@@ -13,7 +13,20 @@ python -m http.server 8769 --bind 127.0.0.1 --directory dist
 
 Open [the local preview](http://127.0.0.1:8769/). Run the build again after changing content, styles or assets. Cloudflare serves the production site's custom headers and error page. The Python preview serves the HTML, CSS, scripts and assets.
 
-## Publish with GitHub and Cloudflare Pages
+## Update the live site
+
+The portfolio is live at [shaquib-rahman.pages.dev](https://shaquib-rahman.pages.dev/). Its source lives in [rahmxn01/My-Portfolio](https://github.com/rahmxn01/My-Portfolio/).
+
+This Cloudflare Pages project uses Direct Upload. After committing your updates to GitHub, set `SITE_URL` to `https://shaquib-rahman.pages.dev` in your shell and run `node build.mjs`. For PowerShell:
+
+```powershell
+$env:SITE_URL = 'https://shaquib-rahman.pages.dev'
+node build.mjs
+```
+
+In the Cloudflare dashboard, open **Workers & Pages**, select **shaquib-rahman**, and choose **Create a new deployment**. Select **Production** and upload the resulting `dist` folder. Open the live site after deployment to check the update.
+
+## Set up a separate Git-connected Pages project
 
 1. Create an empty repository in your personal GitHub account, for example **rahman-portfolio**. A private repository works with the Pages Git integration. Upload these source files at the repository root by committing them with Git. If uploading through the GitHub website, extract the ZIP and upload its contents, including `public` and `content`.
 2. In [Cloudflare Workers & Pages](https://dash.cloudflare.com/), choose **Create application**, select **Pages**, and select the option to import an existing Git repository. Connect GitHub and select the portfolio repository. Give the integration access to this repo.
