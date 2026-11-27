@@ -2,21 +2,21 @@ const root = document.documentElement;
 const themeToggle = document.querySelector('.theme-toggle');
 const themeColor = document.querySelector('meta[name="theme-color"]');
 function syncTheme() {
-  const isLight = root.dataset.theme === 'light';
-  themeToggle.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
-  themeColor.content = isLight ? '#f6f4e9' : '#151513';
+  const light = root.dataset.theme === 'light';
+  themeToggle.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
+  themeColor.content = light ? '#f7eff9' : '#100d16';
 }
 themeToggle.hidden = false;
 syncTheme();
 themeToggle.addEventListener('click', () => {
   root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
-  try { localStorage.setItem('rahman-theme', root.dataset.theme); } catch { /* Theme still works for this page. */ }
+  try { localStorage.setItem('rahman-theme', root.dataset.theme); } catch { /* The theme still works on this page. */ }
   syncTheme();
 });
 
 const menu = document.querySelector('.mobile-menu');
 const nav = document.querySelector('.primary-nav');
-const mobile = matchMedia('(max-width: 46rem)');
+const mobile = matchMedia('(max-width: 44rem)');
 function setMenu(open) {
   nav.hidden = mobile.matches && !open;
   menu.setAttribute('aria-expanded', String(mobile.matches && open));
@@ -36,35 +36,64 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-const filters = document.querySelector('.filter-list');
-if (filters) {
+const catalogTools = document.querySelector('.catalog-tools');
+if (catalogTools) {
+  const filters = catalogTools.querySelector('.filter-list');
   const buttons = [...filters.querySelectorAll('button')];
+  const search = catalogTools.querySelector('input');
   const cards = [...document.querySelectorAll('.work-card')];
   const status = document.querySelector('[data-filter-status]');
-  filters.hidden = false;
+  const empty = document.querySelector('.empty-projects');
+  let category = '';
+  function updateProjects() {
+    const terms = search.value.trim().toLocaleLowerCase().split(/\s+/);
+    let visible = 0;
+    for (const card of cards) {
+      const text = card.dataset.search.toLocaleLowerCase();
+      card.hidden = Boolean(category && card.dataset.category !== category) || !terms.every(term => text.includes(term));
+      if (!card.hidden) visible++;
+    }
+    buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === category)));
+    status.textContent = visible === 1 ? '1 project' : visible + ' projects';
+    empty.hidden = visible !== 0;
+  }
+  catalogTools.hidden = false;
   filters.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
+    const button = event.target.closest('button[data-filter]');
     if (!button) return;
-    const category = button.dataset.filter;
-    buttons.forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
-    cards.forEach((card) => { card.hidden = Boolean(category && card.dataset.category !== category); });
-    status.textContent = cards.filter(card => !card.hidden).length + ' projects shown';
+    category = button.dataset.filter;
+    updateProjects();
   });
+  search.addEventListener('input', updateProjects);
+  empty.querySelector('button').addEventListener('click', () => {
+    category = '';
+    search.value = '';
+    updateProjects();
+    search.focus();
+  });
+  updateProjects();
 }
 
 const dialog = document.querySelector('.media-dialog');
 const dialogTitle = dialog.querySelector('h2');
 const dialogBody = dialog.querySelector('.dialog-body');
 const dialogFooter = dialog.querySelector('.dialog-footer');
+const closeDialog = dialog.querySelector('.close-dialog');
 let opener;
-document.addEventListener('click', (event) => {
-  const link = event.target.closest('a[data-media]');
-  if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !dialog.showModal) return;
-  const {media, image, title, frame, video, original} = link.dataset;
-  if (media === 'design' && !image) return;
-  event.preventDefault();
-  opener = link;
+let activeMedia;
+
+function relatedDesigns(link) {
+  const grid = link.closest('.work-grid');
+  return grid ? [...grid.querySelectorAll('.work-card:not([hidden]) a[data-media="design"][data-image]:not([data-image=""])')] : [];
+}
+
+function showMedia(link) {
+  activeMedia = link;
+  const {media, image, title, frame, video} = link.dataset;
   dialogTitle.textContent = title;
+  dialogBody.replaceChildren();
+  dialogFooter.replaceChildren();
+
   if (media === 'reel') {
     const player = document.createElement('video');
     player.controls = true;
@@ -73,7 +102,10 @@ document.addEventListener('click', (event) => {
     player.poster = image;
     player.src = video;
     dialogBody.append(player);
-  } else if (media === 'film') {
+    return;
+  }
+
+  if (media === 'film') {
     const player = document.createElement('iframe');
     player.src = frame;
     player.title = title;
@@ -87,30 +119,131 @@ document.addEventListener('click', (event) => {
     picture.alt = title;
     dialogBody.append(picture);
   }
-  if (media !== 'reel') {
-    const source = document.createElement('a');
-    source.href = original || link.href;
-    source.target = '_blank';
-    source.rel = 'noopener';
-    source.textContent = media === 'design' ? 'View full project on Behance' : media === 'still' ? 'View source film on Drive' : 'Open video on Drive';
-    dialogFooter.append(source);
+
+  const source = document.createElement('a');
+  source.className = 'subtle-link';
+  source.href = link.href;
+  source.target = '_blank';
+  source.rel = 'noopener';
+  source.textContent = media === 'design' ? 'View full project on Behance' : 'Open video on Drive';
+  dialogFooter.append(source);
+
+  const related = relatedDesigns(link);
+  if (related.length < 2) return;
+  const controls = document.createElement('div');
+  controls.className = 'dialog-actions';
+  for (const [direction, label] of [[-1, 'Previous work'], [1, 'Next work']]) {
+    const button = document.createElement('button');
+    button.className = 'pill';
+    button.type = 'button';
+    button.dataset.direction = direction;
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      browseDesigns(direction);
+      dialogFooter.querySelector('[data-direction="' + direction + '"]')?.focus();
+    });
+    controls.append(button);
   }
+  dialogFooter.append(controls);
+}
+
+function browseDesigns(direction) {
+  if (activeMedia?.dataset.media !== 'design') return;
+  const links = relatedDesigns(activeMedia);
+  const current = links.indexOf(activeMedia);
+  if (links.length < 2 || current === -1) return;
+  showMedia(links[(current + direction + links.length) % links.length]);
+}
+
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('a[data-media]');
+  if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !dialog.showModal) return;
+  if (link.dataset.media === 'design' && !link.dataset.image) return;
+  event.preventDefault();
+  opener = link;
+  showMedia(link);
   dialog.showModal();
-  if (media === 'reel') dialogBody.querySelector('video').play().catch(() => {});
+  closeDialog.focus();
+  dialogBody.querySelector('video')?.play().catch(() => {});
 });
 dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+dialog.addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  if (activeMedia?.dataset.media !== 'design') return;
+  const restoreFocus = document.activeElement?.dataset.direction;
+  const restoreSource = document.activeElement?.matches('.dialog-footer a');
+  event.preventDefault();
+  browseDesigns(event.key === 'ArrowLeft' ? -1 : 1);
+  if (restoreFocus) dialogFooter.querySelector('[data-direction="' + restoreFocus + '"]')?.focus();
+  if (restoreSource) dialogFooter.querySelector('a')?.focus();
+});
 dialog.addEventListener('close', () => {
   dialogBody.replaceChildren();
   dialogFooter.replaceChildren();
   opener?.focus();
 });
 
-if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+const form = document.querySelector('.inquiry-form');
+if (form) {
+  const status = document.querySelector('[data-contact-status]');
+  const copy = document.querySelector('[data-copy-email]');
+  const requested = new URLSearchParams(location.search).get('service');
+  for (const radio of form.querySelectorAll('input[type="radio"]')) radio.checked = radio.value === requested;
+  form.hidden = false;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const service = data.get('service');
+    const brief = data.get('brief').trim();
+    const subject = service ? 'Project inquiry · ' + service : 'Project inquiry';
+    const body = 'Hi Rahman,\n\n' + brief;
+    status.textContent = 'If your email app doesn’t open, use the email address below the form.';
+    location.href = 'mailto:' + form.dataset.email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+  });
+  if (navigator.clipboard?.writeText) {
+    copy.hidden = false;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(copy.dataset.copyEmail);
+        status.textContent = 'Email address copied.';
+      } catch {
+        status.textContent = 'Select the email address above to copy it.';
+      }
+    });
+  }
+}
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+if ('IntersectionObserver' in window && !reduced.matches) {
   const observer = new IntersectionObserver((entries) => {
-    entries.filter(entry => entry.isIntersecting).forEach((entry) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
       entry.target.classList.add('is-visible');
       observer.unobserve(entry.target);
     });
-  }, {threshold: .2});
-  document.querySelectorAll('.reveal').forEach((element) => observer.observe(element));
+  }, {threshold: .09});
+  root.classList.add('motion-ready');
+  document.querySelectorAll('[data-reveal]').forEach(element => observer.observe(element));
 }
+
+const tiltAllowed = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+const tiltElements = document.querySelectorAll('[data-tilt]');
+function resetTilt(element) {
+  element.classList.remove('tilt-active');
+  element.style.removeProperty('--tilt-x');
+  element.style.removeProperty('--tilt-y');
+}
+for (const element of tiltElements) {
+  element.addEventListener('pointermove', (event) => {
+    if (!tiltAllowed.matches || event.pointerType === 'touch') return;
+    const bounds = element.getBoundingClientRect();
+    const horizontal = (event.clientX - bounds.left) / bounds.width - .5;
+    const vertical = (event.clientY - bounds.top) / bounds.height - .5;
+    element.classList.add('tilt-active');
+    element.style.setProperty('--tilt-x', (vertical * -10).toFixed(2) + 'deg');
+    element.style.setProperty('--tilt-y', (horizontal * 10).toFixed(2) + 'deg');
+  }, {passive:true});
+  element.addEventListener('pointerleave', () => resetTilt(element));
+  element.addEventListener('pointercancel', () => resetTilt(element));
+}
+tiltAllowed.addEventListener('change', () => tiltElements.forEach(resetTilt));
