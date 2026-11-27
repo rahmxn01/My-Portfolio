@@ -1,153 +1,205 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
-const readJson = async (file) => JSON.parse(await readFile(new URL(file, import.meta.url), 'utf8'));
+const readJson = (file) => readFile(new URL(file, import.meta.url), 'utf8').then(JSON.parse);
 const [site, work] = await Promise.all([readJson('./content/site.json'), readJson('./content/work.json')]);
 const output = new URL('./dist/', import.meta.url);
-const originInput = process.env.SITE_URL;
-const origin = originInput ? new URL(originInput).origin : '';
+const origin = process.env.SITE_URL ? new URL(process.env.SITE_URL).origin : '';
 const preview = process.env.CF_PAGES_BRANCH && process.env.CF_PAGES_BRANCH !== (process.env.PRODUCTION_BRANCH || 'main');
 const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const assets = '/assets/';
 const email = 'mailto:' + site.email;
-const photoWork = work.films.filter((entry) => entry.category === 'Cinematography' && entry.image && !['1cKwVxrPNW7JosimFBEbAQDypGlrY-LKs','1m0uIaz4ajps1_zdJL_6UdrzgkbT265P0'].includes(entry.id));
-const pick = (entries, ids) => ids.map(id => entries.find(entry => entry.id === id)).filter(Boolean);
-const link = (url, label, cls = '') => '<a class="' + cls + '" href="' + esc(url) + '">' + esc(label) + '</a>';
-const external = (url, label, cls = '') => '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + '</a>';
-const pill = (url, label, cls = '') => '<a class="pill ' + cls + '" href="' + esc(url) + '">' + esc(label) + '</a>';
-const externalPill = (url, label, cls = '') => '<a class="pill ' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + '</a>';
-const intro = (tag, heading, text = '') => '<p class="eyebrow">' + esc(tag) + '</p><h2>' + esc(heading) + '</h2>' + (text ? '<p class="section-copy">' + esc(text) + '</p>' : '');
+const links = [['/', 'About'], ['/work/', 'Work'], ['/services/', 'Services'], ['/contact/', 'Contact']];
+const external = ' target="_blank" rel="noopener"';
+const pill = (url, label, style = '', outside = false) =>
+  `<a class="pill ${style}" href="${esc(url)}"${outside ? external : ''}>${esc(label)}</a>`;
+const social = (href, label) => `<a href="${esc(href)}"${external}>${esc(label)}</a>`;
+const mark = '<span class="brand-icon" aria-hidden="true"></span>rahman<span class="brand-period">.</span>';
 
-const nav = (route) => {
-  const active = (path) => route === path || (path === '/work/' && route.startsWith('/work/')) ? ' aria-current="page"' : '';
-  return `<header class="site-header" id="top"><div class="shell header-inner">
-    <a class="wordmark" href="/" aria-label="Rahman home">RAHMAN<span>.</span></a>
-    <button class="mobile-menu" type="button" aria-controls="primary-nav" aria-expanded="false" hidden>Menu</button>
+function nav(route) {
+  return `<header class="site-header shell" id="top"><div class="header-bar glass">
+    <a class="wordmark" href="/" aria-label="Rahman home">${mark}</a>
     <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation">
-      <a href="/work/"${active('/work/')}>Work</a><a href="/#services">Services</a><a href="/about/"${active('/about/')}>About</a><a href="/#contact">Contact</a>
+      ${links.map(([path,title])=>`<a href="${path}"${route === path || (path === '/work/' && route.startsWith(path)) ? ' aria-current="page"' : ''}>${title}</a>`).join('')}
     </nav>
-    <button type="button" class="theme-toggle" aria-label="Switch to light mode" hidden><span class="theme-icon" aria-hidden="true"></span></button>
-    ${pill('/#contact', "Let’s talk", 'header-cta')}
+    <div class="header-controls">
+      <button class="mobile-menu icon-button" type="button" aria-controls="primary-nav" aria-expanded="false" hidden>Menu</button>
+      <button type="button" class="theme-toggle icon-button" aria-label="Switch to light mode" hidden><span class="theme-icon" aria-hidden="true"></span></button>
+    </div>
   </div></header>`;
-};
+}
 
-const footer = `<footer class="site-footer"><div class="shell footer-inner">
-  <div><a class="wordmark" href="/" aria-label="Rahman home">RAHMAN<span>.</span></a><p>Independent creative · ${esc(site.location)}</p></div>
-  <nav aria-label="Social links">${external(site.behance, 'Behance')}${external(site.instagram, 'Instagram')}${external(site.whatsapp, 'WhatsApp')}${link(email, 'Email')}</nav>
-  <a class="to-top" href="#top">Back to top </a>
-</div></footer>`;
+const footer = `<footer class="site-footer shell">
+  <div><a class="wordmark" href="/" aria-label="Rahman home">${mark}</a><p>${esc(site.location)}</p></div>
+  <nav class="social-links" aria-label="Social links">${social(site.behance, 'Behance')}${social(site.instagram, 'Instagram')}${social(site.whatsapp, 'WhatsApp')}<a href="${email}">Email</a></nav>
+  <a class="subtle-link" href="#top">Back to top</a>
+</footer>`;
 
-const dialog = `<dialog class="media-dialog" aria-labelledby="media-title">
-  <div class="dialog-bar"><h2 id="media-title"></h2><form method="dialog"><button class="close-dialog" aria-label="Close media">×</button></form></div>
+const dialog = `<dialog class="media-dialog glass" aria-labelledby="media-title">
+  <div class="dialog-bar"><h2 id="media-title"></h2><form method="dialog"><button class="icon-button close-dialog" aria-label="Close media">×</button></form></div>
   <div class="dialog-body"></div><div class="dialog-footer"></div>
 </dialog>`;
 
-function layout(route, title, description, contents, {image = 'share.webp', notFound = false} = {}) {
+function layout(route, title, description, content, {notFound = false} = {}) {
   const fullTitle = title ? title + ' | ' + site.name : site.name + ' | Graphic Designer, Video Editor & Cinematographer';
   const canonical = origin && !preview && !notFound ? origin + route : '';
-  const profile = { '@context': 'https://schema.org', '@type': 'Person', name: site.name, jobTitle: ['Graphic Designer', 'Video Editor', 'Cinematographer'], address: {'@type':'PostalAddress', addressLocality:'New Delhi', addressCountry:'IN'}, sameAs: [site.behance, site.instagram], ...(canonical ? {url: origin + '/about/', image: origin + assets + 'portrait.webp'} : {}) };
+  const profile = { '@context': 'https://schema.org', '@type': 'Person', name: site.name, jobTitle: ['Graphic Designer', 'Video Editor', 'Cinematographer'], address: {'@type':'PostalAddress', addressLocality:'New Delhi', addressCountry:'IN'}, sameAs: [site.behance, site.instagram], ...(canonical ? {url: canonical, image: origin + '/assets/portrait.webp'} : {}) };
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(fullTitle)}</title><meta name="description" content="${esc(description)}">
 ${preview || notFound ? '<meta name="robots" content="noindex">' : ''}
 ${canonical ? '<link rel="canonical" href="' + esc(canonical) + '"><meta property="og:url" content="' + esc(canonical) + '">' : ''}
-<meta name="theme-color" content="#151513">
-<meta property="og:site_name" content="Rahman"><meta property="og:type" content="${route === '/about/' ? 'profile' : 'website'}">
+<meta name="theme-color" content="#100d16">
+<meta property="og:site_name" content="Rahman"><meta property="og:type" content="${route === '/' ? 'profile' : 'website'}">
 <meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}">
 <meta name="twitter:card" content="summary_large_image">
-${canonical ? '<meta property="og:image" content="' + esc(origin + assets + image) + '"><meta property="og:image:alt" content="Work by Shaquib Rahman">' : ''}
+${canonical ? '<meta property="og:image" content="' + esc(origin + '/assets/share.webp') + '"><meta property="og:image:alt" content="Shaquib Rahman, independent creative">' : ''}
 <link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/site.css">
-<link rel="preload" as="font" href="/assets/barlow-condensed.woff2" type="font/woff2" crossorigin>
+<link rel="preload" as="font" href="/assets/dm-sans.woff2" type="font/woff2" crossorigin>
 <script src="/theme.js"></script><script src="/site.js" defer></script>
-${route === '/' || route === '/about/' ? '<script type="application/ld+json">' + JSON.stringify(profile).replaceAll('<','\\u003c') + '</script>' : ''}
-</head><body><a class="skip" href="#main">Skip to content</a>${nav(route)}<main id="main" tabindex="-1">${contents}</main>${footer}${dialog}</body></html>\n`;
+${route === '/' ? '<script type="application/ld+json">' + JSON.stringify(profile).replaceAll('<','\\u003c') + '</script>' : ''}
+</head><body><a class="skip" href="#main">Skip to content</a>${nav(route)}<main id="main" tabindex="-1">${content}</main>${footer}${dialog}</body></html>\n`;
 }
 
-const galleryLink = {design: '/work/design/', film: '/work/film/', still: '/work/stills/'};
-const categoryClass = {design:'design',film:'film',still:'still'};
+const orbit = '<div class="orbit" aria-hidden="true"><i></i><i></i><i></i></div>';
+const pick = (entries, ids) => ids.map(id => entries.find(entry => entry.id === id)).filter(Boolean);
+const featuredDesign = pick(work.design, site.featuredDesign);
+const featuredFilm = pick(work.films, site.featuredFilm);
+const ordered = (featured, entries) => [...new Set([...featured, ...entries])];
+const galleryPath = { design: '/work/design/', film: '/work/film/' };
+const tag = (label) => `<p class="eyebrow"><span></span>${esc(label)}</p>`;
+
 function card(entry, type) {
-  const title = esc(entry.title);
-  const media = entry.image ? assets + entry.image : '';
-  const ref = type === 'still' ? media : entry.url;
-  const action = type === 'film' ? '<span class="play play-small" aria-hidden="true"></span>' : '<span class="detail-icon" aria-hidden="true">' + ('+') + '</span>';
-  return `<article class="work-card ${categoryClass[type]}-card" data-category="${esc(entry.category)}">
-    <a class="card-link" href="${esc(ref)}" data-media="${type}" data-title="${title}" data-image="${media}"${type === 'film' ? ' data-frame="https://drive.google.com/file/d/' + esc(entry.id) + '/preview"' : ''}${type === 'still' ? ' data-original="' + esc(entry.url) + '"' : ''}>
-      <div class="card-art">${media ? '<img src="' + media + '" alt="" loading="lazy" decoding="async">' : '<span class="card-placeholder">' + esc(entry.category) + '</span>'}${action}</div>
-      <div class="card-text"><h3>${title}</h3><p>${type === 'still' ? 'Film still' : esc(entry.category)}</p></div>
+  const image = entry.image ? '/assets/' + entry.image : '';
+  return `<article class="work-card" data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
+    <a class="card-link glass" data-tilt href="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="https://drive.google.com/file/d/' + esc(entry.id) + '/preview"' : ''}>
+      <div class="card-art">${image ? '<img src="' + esc(image) + '" alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : ''}</div>
+      <div class="card-text"><div><p>${esc(entry.category)}</p><h3>${esc(entry.title)}</h3></div><span class="card-action" aria-hidden="true">${type === 'film' ? '▶' : '+'}</span></div>
     </a></article>`;
 }
 const grid = (entries, type) => `<div class="work-grid ${type}-grid">${entries.map(entry => card(entry, type)).join('')}</div>`;
-const archiveList = `<div class="archive-tabs" aria-label="Portfolio galleries">${link('/work/design/','Graphic design','pill')}${link('/work/film/','Video & motion','pill')}${link('/work/stills/','Photography & stills','pill')}</div>`;
 
-const featuredFilm = pick(work.films, site.featuredFilm);
-const featuredDesign = pick(work.design, site.featuredDesign);
-const featuredStills = pick(photoWork, site.featuredStills);
-const contact = `<section id="contact" class="contact-section"><div class="shell">
-  <div class="contact-panel reveal"><div><p class="eyebrow">Get in touch</p><h2>LET’S MAKE<br>SOMETHING.</h2></div>
-  <div><p>Tell me what you’re making and where you want to take it.</p><div class="contact-actions">${pill(email,'Email Rahman','inverse')}${externalPill(site.whatsapp,'WhatsApp','contact-outline')}</div><a class="contact-email" href="${email}">${esc(site.email)}</a></div></div>
-</div></section>`;
-
-const feature = `<section class="hero shell" aria-labelledby="hero-heading">
-  <p class="eyebrow hero-kicker"><span class="status-dot"></span> Shaquib Rahman <span class="kicker-divider"></span> Independent creative</p>
-  <div class="hero-line">
-    <h1 id="hero-heading"><span class="hero-first">DESIGN.</span><span class="hero-second">IN MOTION<span class="accent">.</span></span></h1>
-    <div class="hero-aside"><p>Graphic design, video editing and cinematography for stories worth watching.</p><a class="pill hero-work" href="#work">Explore my work</a></div>
-  </div>
-  <a class="hero-film" href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4">
-    <img src="/assets/hero.webp" width="1600" height="680" alt="" fetchpriority="high">
-    <div class="frame-shade"></div><span class="frame-label"><span class="mini-dot"></span> Cinematography reel</span>
-    <span class="play" aria-hidden="true"></span><span class="film-caption">Play reel</span>
-  </a>
-  <div class="film-credit"><span>Filmed &amp; edited by Rahman</span><span>${esc(site.location)}</span></div>
-</section>`;
-
-const home = `${feature}
-<section class="shell work-section" id="work"><div class="section-head reveal"><div>${intro('Portfolio','SELECTED WORK.')}</div>
-  ${pill('/work/','View all work','section-button')}</div>
-  <div class="subhead"><h3>Graphic design</h3>${link('/work/design/','All design projects','text-link')}</div>${grid(featuredDesign,'design')}
-  <div class="subhead"><h3>Video &amp; motion</h3>${link('/work/film/','All films','text-link')}</div>${grid(featuredFilm,'film')}
-  <div class="subhead"><h3>Photography &amp; stills</h3>${link('/work/stills/','View stills gallery','text-link')}</div>${grid(featuredStills,'still')}
-</section>
-<section class="services-section" id="services"><div class="shell"><div class="section-head reveal"><div>${intro('Services','WHAT I DO.')}</div></div>
-  <div class="services-list">${site.services.map((service, index) => `<details ${index === 0 ? 'open' : ''}><summary><h3>${esc(service.name)}</h3><span class="details-toggle" aria-hidden="true"></span></summary><div class="service-detail"><p>${esc(service.description)}</p><ul>${service.items.map(item=>'<li>'+esc(item)+'</li>').join('')}</ul></div></details>`).join('')}</div>
-</div></section>
-<section class="shell about-teaser"><div class="about-image"><img src="/assets/portrait.webp" alt="Shaquib Rahman" width="440" height="440" loading="lazy"></div><div class="about-copy reveal">${intro('About me','HEY, I’M RAHMAN.', site.bio[0])}${pill('/about/','More about me')}</div></section>
-${contact}`;
-
-const workIndex = `<section class="shell page-intro"><p class="eyebrow">Portfolio</p><h1>THE WORK<span class="accent">.</span></h1><p>Graphic design, video editing, motion graphics and cinematography by ${esc(site.name)}.</p>${archiveList}</section>
-<div class="shell work-index">${[['Graphic design',featuredDesign,'design'],['Video & motion',featuredFilm,'film'],['Photography & stills',featuredStills,'still']].map(([label,entries,type])=>`<section><div class="subhead"><h2>${esc(label)}</h2>${pill(galleryLink[type],'View gallery')}</div>${grid(entries,type)}</section>`).join('')}</div>${contact}`;
-
-function archivePage(tag, heading, description, entries, type) {
-  const categories = [...new Set(entries.map(entry=>entry.category))];
-  const controls = categories.length <= 1 ? '' : `<div class="filter-list" role="group" aria-label="Filter projects" hidden><button type="button" data-filter="" aria-pressed="true">All</button>${categories.map(category=>'<button type="button" data-filter="'+esc(category)+'" aria-pressed="false">'+esc(category)+'</button>').join('')}</div><p class="visually-hidden" role="status" data-filter-status></p>`;
-  return `<section class="shell page-intro"><a class="breadcrumb" href="/work/">All work</a><h1>${esc(heading)}<span class="accent">.</span></h1><p>${esc(description)}</p></section>
-  <section class="shell archive-section" aria-label="${esc(tag)}">${controls}${grid(entries, type)}</section>${contact}`;
+function gallerySection(title, entries, type) {
+  return `<section class="gallery-section" data-reveal><div class="section-head"><h2>${esc(title)}</h2>${pill(galleryPath[type], type === 'design' ? 'All design projects' : 'All films')}</div>${grid(entries,type)}</section>`;
 }
 
-const about = `<section class="shell page-intro"><p class="eyebrow">About me</p><h1>SHAQUIB<br>RAHMAN<span class="accent">.</span></h1><p>Graphic designer, video editor &amp; cinematographer.</p></section>
-<section class="shell about-page"><div class="about-image"><img src="/assets/portrait.webp" alt="Shaquib Rahman" width="440" height="440"></div><div class="about-copy">
-<h2>Visuals with a point of view.</h2>${site.bio.map(paragraph=>'<p>'+esc(paragraph)+'</p>').join('')}${pill('/work/','Browse the portfolio')}</div></section>${contact}`;
+function pageIntro(label, title, description, actions = '') {
+  return `<section class="secondary-hero shell"><div class="secondary-panel glass"><div class="secondary-copy">
+    ${tag(label)}<h1>${esc(title)}</h1><p class="intro-copy">${esc(description)}</p>${actions}
+  </div><div class="secondary-art">${orbit}</div></div></section>`;
+}
 
-const listedFilms = [...new Set([...featuredFilm,...work.films])];
-const listedStills = [...new Set([...featuredStills,...photoWork])];
-const designDescription = 'Brand identities, poster and cover artwork, campaign visuals, and illustration.';
+const contactStrip = `<section id="contact" class="shell bottom-section" data-reveal><div class="invite-panel glass">
+  <div>${tag('Contact')}<h2>Have something in mind?</h2></div>${pill('/contact/','Let’s talk','primary')}
+</div></section>`;
+
+const bio = `<section class="shell biography-section" id="about" data-reveal>
+  <div>${tag('About me')}<h2>Visuals with a<br>point of view.</h2></div>
+  <div class="bio-copy">${site.bio.map(paragraph=>'<p>'+esc(paragraph)+'</p>').join('')}</div>
+</section>`;
+
+const reel = `<a class="reel-tile glass" data-tilt href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4">
+  <img src="/assets/hero.webp" alt="" loading="lazy" width="1600" height="680">
+  <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>Play cinematography reel</span></span>
+</a>`;
+
+const home = `<section class="about-hero shell" aria-labelledby="hero-heading">
+  <div class="hero-copy">${tag('Independent creative')}<h1 id="hero-heading">Shaquib<br><span>Rahman<span class="accent">.</span></span></h1>
+    <p class="intro-copy">Graphic designer, video editor and cinematographer based in New Delhi, India.</p>
+    <div class="action-row">${pill('/work/','Explore my work','primary')}${pill('/contact/','Get in touch')}</div>
+  </div>
+  <div class="portrait-stage">
+    <div class="portrait-halo">${orbit}</div>
+    <figure class="portrait-shell glass" data-tilt>
+      <div class="portrait-image"><img src="/assets/portrait.webp" alt="Shaquib Rahman against a red backdrop" width="1100" height="1377" fetchpriority="high"></div>
+      <figcaption class="portrait-label glass"><strong>Shaquib Rahman</strong><span>New Delhi, India</span></figcaption>
+    </figure>
+  </div>
+</section>
+<div class="shell discipline-strip glass" aria-label="Specialties">
+  <a href="/work/design/"><span class="discipline-mark design-mark" aria-hidden="true"></span>Graphic design</a>
+  <a href="/work/film/"><span class="discipline-mark motion-mark" aria-hidden="true"></span>Video &amp; motion</a>
+  <a href="/services/#cinematography"><span class="discipline-mark cinema-mark" aria-hidden="true"></span>Cinematography</a>
+</div>
+${bio}
+<section class="shell home-reel" data-reveal><div class="reel-copy">${tag('In motion')}<h2>See the work<br>in motion.</h2><p>Selected scenes from my cinematography and editing portfolio.</p>${pill('/work/film/','Browse video work')}</div>${reel}</section>
+<section class="shell featured-section" data-reveal><div class="section-head"><div>${tag('Portfolio')}<h2>Selected work</h2></div>${pill('/work/','View portfolio')}</div>${grid(featuredDesign,'design')}</section>
+${contactStrip}`;
+
+const workIndex = `${pageIntro('Portfolio','Selected work.','Graphic design, video editing, motion graphics and cinematography.', '<div class="action-row">' + pill('#design','Graphic design','primary') + pill('#motion','Video & motion') + '</div>')}
+<div class="shell galleries">
+  <div id="design">${gallerySection('Graphic design', featuredDesign, 'design')}</div>
+  <div id="motion">${gallerySection('Video & motion', featuredFilm, 'film')}</div>
+  <section class="work-reel" data-reveal>${reel}</section>
+</div>${contactStrip}`;
+
+function archivePage(label, title, description, entries, type) {
+  const categories = [...new Set(entries.map(entry=>entry.category))];
+  return `${pageIntro(label,title,description,'<div class="action-row">'+pill('/work/','All work')+pill(type === 'design' ? '/work/film/' : '/work/design/',type === 'design' ? 'Video & motion' : 'Graphic design')+'</div>')}
+  <section class="shell archive-section" aria-label="${esc(label)}">
+    <div class="catalog-tools glass" hidden>
+      <div class="filter-list" role="group" aria-label="Filter projects"><button type="button" data-filter="" aria-pressed="true">All</button>${categories.map(category=>'<button type="button" data-filter="'+esc(category)+'" aria-pressed="false">'+esc(category)+'</button>').join('')}</div>
+      <label class="catalog-search"><span class="visually-hidden">Search projects</span><span class="search-icon" aria-hidden="true"></span><input type="search" placeholder="Search projects" autocomplete="off"></label>
+    </div>
+    <p class="filter-count" role="status" data-filter-status></p>
+    <div class="empty-projects glass" hidden><p>No matching projects.</p><button class="pill" type="button" data-reset-filters>Clear filters</button></div>
+    ${grid(entries, type)}
+  </section>${contactStrip}`;
+}
+
+const serviceIds = ['graphic-design','video-motion','cinematography'];
+const services = `${pageIntro('Services', 'What I do.', 'Design, editing and camera work for creators and brands.') }
+<section id="services" class="shell service-grid" aria-label="Creative services">
+  ${site.services.map((service,index)=>`<article id="${serviceIds[index]}" class="service-card glass" data-reveal>
+    <span class="service-symbol discipline-mark ${['design-mark','motion-mark','cinema-mark'][index]}" aria-hidden="true"></span>
+    <div><h2>${esc(service.name)}</h2><p>${esc(service.description)}</p></div>
+    <details><summary>What’s included<span class="detail-toggle" aria-hidden="true"></span></summary><ul>${service.items.map(item=>'<li>'+esc(item)+'</li>').join('')}</ul></details>
+    ${pill('/contact/?service='+encodeURIComponent(service.name),'Discuss a project')}
+  </article>`).join('')}
+</section>${contactStrip}`;
+
+const contact = `<section class="shell contact-hero">
+  <div class="contact-intro">${tag('Contact')}<h1>Let’s make<br>something <span class="accent">move.</span></h1>
+    <p class="intro-copy">Tell me what you’re working on, what you need, and when you’d like to launch.</p>
+  </div>
+  <div class="contact-frame glass">
+    <h2>Tell me about your project</h2>
+    <form class="inquiry-form" data-email="${esc(site.email)}" hidden>
+      <fieldset><legend>What do you need?</legend><div class="choice-list">
+      ${[...site.services.map(service=>service.name),'Something else'].map(service=>`<label><input type="radio" name="service" value="${esc(service)}"><span>${esc(service)}</span></label>`).join('')}
+      </div></fieldset>
+      <label class="message-field" for="brief">Project brief <span>(optional)</span></label>
+      <textarea id="brief" name="brief" rows="4" maxlength="1300" placeholder="A few lines about your idea, deliverables or timeline"></textarea>
+      <button class="pill primary" type="submit">Open email draft</button>
+    </form>
+    <a class="subtle-link direct-email" href="${email}">${esc(site.email)}</a>
+    <button class="copy-button pill" type="button" data-copy-email="${esc(site.email)}" hidden>Copy email</button>
+    <p data-contact-status class="contact-status" role="status"></p>
+  </div>
+</section>
+<section class="shell contact-links" aria-label="Other ways to reach Rahman" data-reveal>
+  <div class="channel-card glass"><h2>WhatsApp</h2><p>Start a conversation about a project.</p>${pill(site.whatsapp,'Open WhatsApp','',true)}</div>
+  <div class="channel-card glass"><h2>Instagram</h2><p>Follow recent films and behind-the-scenes work.</p>${pill(site.instagram,'Open Instagram','',true)}</div>
+  <div class="channel-card glass"><h2>Behance</h2><p>Explore the full design case studies.</p>${pill(site.behance,'Open Behance','',true)}</div>
+</section>`;
+
+const designDescription = 'Brand identities, posters, campaign artwork and illustration.';
 const filmDescription = 'Long-form edits, motion graphics, social films and interiors.';
-const stillDescription = 'Frames from my cinematography, from New Delhi street scenes to quieter moments in the hills.';
 const pages = [
   ['/', '', site.description, home],
   ['/work/', 'Portfolio', 'Explore graphic design, video editing, motion graphics and cinematography by Shaquib Rahman.', workIndex],
-  ['/work/design/', 'Graphic Design', designDescription, archivePage('Graphic design projects','GRAPHIC DESIGN',designDescription,[...new Set([...featuredDesign,...work.design])],'design')],
-  ['/work/film/', 'Video & Motion', filmDescription, archivePage('Films','VIDEO & MOTION',filmDescription,listedFilms,'film')],
-  ['/work/stills/', 'Photography & Stills', stillDescription, archivePage('Photography and stills','PHOTOGRAPHY & STILLS',stillDescription,listedStills,'still')],
-  ['/about/', 'About', site.description, about],
-  ['/404.html', 'Page Unavailable', 'The requested page could not be found.', `<section class="shell page-intro"><p class="eyebrow">404</p><h1>OFF FRAME<span class="accent">.</span></h1><p>This page couldn’t be found.</p>${pill('/','Back to home')}</section>`, {notFound:true}],
+  ['/work/design/', 'Graphic Design', designDescription, archivePage('Design portfolio','Graphic design.',designDescription,ordered(featuredDesign,work.design),'design')],
+  ['/work/film/', 'Video & Motion', filmDescription, archivePage('Film portfolio','Video & motion.',filmDescription,ordered(featuredFilm,work.films),'film')],
+  ['/services/', 'Creative Services', 'Graphic design, video editing, motion graphics and cinematography services by Shaquib Rahman.', services],
+  ['/contact/', 'Contact', 'Get in touch with Shaquib Rahman to discuss a design, editing or cinematography project.', contact],
+  ['/404.html', 'Page Unavailable', 'The requested page could not be found.', pageIntro('404','Off frame.','This page couldn’t be found.', '<div class="action-row">' + pill('/','Back to About','primary') + '</div>'), {notFound:true}],
 ];
+
 await rm(output, {recursive:true,force:true});
 await cp(new URL('./public/', import.meta.url), output, {recursive:true});
-for (const [route,title,description,contents,options] of pages) {
+for (const [route,title,description,content,options] of pages) {
   const file = new URL('.' + route + (route.endsWith('/') ? 'index.html' : ''), output);
   await mkdir(new URL('./',file), {recursive:true});
-  await writeFile(file, layout(route,title,description,contents,options));
+  await writeFile(file, layout(route,title,description,content,options));
 }
 if (origin && !preview) {
   const urls = pages.filter(([route]) => route.endsWith('/')).map(([route])=>'<url><loc>'+esc(origin+route)+'</loc></url>').join('');

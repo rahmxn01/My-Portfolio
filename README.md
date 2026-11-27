@@ -58,20 +58,22 @@ git push -u origin main
 
 ## Update the portfolio
 
+About is the landing page at `/`. Work links to the Design and Video & Motion archives, and Services and Contact have their own pages. The contact form prepares a draft in the visitor’s email app.
+
 | Change | Where to edit |
 | --- | --- |
 | Contact details, services, biography, featured projects | `content/site.json` |
 | Project names, categories, artwork and video sources | `content/work.json` |
 | Add or replace local media | `public/assets/` |
 | Colors, type, layout and animations | `public/site.css` |
-| Theme, gallery filters and media dialog behavior | `public/theme.js` and `public/site.js` |
+| Theme, gallery controls, perspective and contact form behavior | `public/theme.js` and `public/site.js` |
 | Page markup and search metadata | `build.mjs` |
 
-A design entry needs an `id`, `title`, `category`, `image` filename and a project `url`. A film entry uses the Google Drive file ID as `id` and the Drive viewing URL as `url`. Keep those files viewable to anyone with the link for embedded playback. Compress thumbnail images to WebP and put them in `public/assets`. The stills gallery uses the images for cinematography entries. To use a standalone photo archive later, add its own entries and update the stills gallery data in `build.mjs`. Use descriptive titles for accessible gallery entries. For assets directly on Pages, keep each file under 25 MiB.
+A design entry needs an `id`, `title`, `category`, `image` filename and a project `url`. A film entry uses the Google Drive file ID as `id` and the Drive viewing URL as `url`. Keep those files viewable to anyone with the link for embedded playback. Compress thumbnail images to WebP and put them in `public/assets`. Use descriptive titles for accessible gallery entries. For assets directly on Pages, keep each file under 25 MiB.
 
 ## Portfolio sources
 
-Carrd supplies the profile, biography, contact details and original portfolio links. The design archive contains 44 locally stored Behance covers linked to their full projects. The film archive indexes 62 videos from the linked long-form, cinematography, interiors and motion graphics folders. The stills gallery uses frames from those works. The linked Drive collections contain no standalone photos. The homepage reel, portrait, all gallery covers and video thumbnails are stored with the site. Longer original videos are played through Google Drive, and full design case studies remain available through Behance.
+Carrd supplies the profile, biography, contact details and original portfolio links. The design archive contains 44 locally stored Behance covers linked to their full projects. The film archive indexes 62 videos from the linked long-form, cinematography, interiors and motion graphics folders. The homepage reel, supplied About portrait, design covers and video thumbnails are stored with the site. Longer original videos are played through Google Drive, and full design case studies remain available through Behance.
 
 The site uses Rahman's work and an original interface. Fonts retain their respective SIL Open Font Licenses. Creative work retains the rights of its respective owners.
 
