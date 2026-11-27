@@ -83,7 +83,7 @@ let opener;
 let activeMedia;
 
 function relatedDesigns(link) {
-  const grid = link.closest('.work-grid');
+  const grid = link.closest('.work-grid, .spotlight-grid');
   return grid ? [...grid.querySelectorAll('.work-card:not([hidden]) a[data-media="design"][data-image]:not([data-image=""])')] : [];
 }
 
