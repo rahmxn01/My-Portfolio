@@ -64,7 +64,7 @@ About is the landing page at `/`. Work links to the Design and Video & Motion ar
 
 | Change | Where to edit |
 | --- | --- |
-| Contact links, biography, LinkedIn experience, education and skills, services, featured work and process | `content/site.json` |
+| Contact links, biography, LinkedIn experience and education, services, featured work and process | `content/site.json` |
 | Project names, categories, artwork and video sources | `content/work.json` |
 | Add or replace local media | `public/assets/` |
 | Colors, type, layout and animations | `public/site.css` |

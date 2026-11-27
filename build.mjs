@@ -123,17 +123,11 @@ function professionalHistory(title, entries, id) {
   </section>`;
 }
 
-const {experience = [], education = [], skills = []} = site.professionalDetails ?? {};
-const skillPanel = skills.length ? `<section class="career-panel glass" aria-labelledby="skills-heading">
-  <h2 id="skills-heading">Skills</h2>
-  <ul class="skill-list">${skills.map(skill => '<li>' + esc(skill) + '</li>').join('')}</ul>
-</section>` : '';
-const professionalDetails = experience.length || education.length || skills.length
+const {experience = [], education = []} = site.professionalDetails ?? {};
+const professionalDetails = experience.length || education.length
   ? `<div class="shell career-section" data-reveal>
       ${professionalHistory('Experience', experience, 'experience-heading')}
-      ${education.length || skills.length
-        ? `<div class="career-secondary">${professionalHistory('Education', education, 'education-heading')}${skillPanel}</div>`
-        : ''}
+      ${professionalHistory('Education', education, 'education-heading')}
     </div>`
   : '';
 
