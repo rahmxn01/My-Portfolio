@@ -365,6 +365,26 @@ h3 { font-size: 1.28rem; }
 .profile-facts div { padding: .62rem 0; border-top: 1px solid var(--line); }
 .profile-facts dt { margin-bottom: .12rem; color: var(--muted); font-size: .84rem; font-weight: 650; }
 .profile-facts dd { margin: 0; line-height: 1.4; }
+.career-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1.23fr) minmax(0, .77fr);
+  gap: clamp(.75rem, 2vw, 1.45rem);
+  margin-top: clamp(.75rem, 2vw, 1.45rem);
+  align-items: start;
+}
+.career-section > :only-child { grid-column: 1 / -1; }
+.career-secondary { display: grid; gap: clamp(.75rem, 2vw, 1.45rem); }
+.career-panel { min-width: 0; padding: clamp(1.3rem, 3.5vw, 2.65rem); border-radius: clamp(1.45rem, 3.5vw, 2.65rem); }
+.career-panel h2 { font-size: clamp(1.65rem, 3vw, 2.25rem); }
+.career-list, .skill-list { list-style: none; padding: 0; margin: 1rem 0 0; }
+.career-list li { padding: .95rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.career-list li:last-child { padding-bottom: 0; }
+.career-list h3 { line-height: 1.23; }
+.career-organization { color: var(--highlight); margin-top: .2rem; }
+.career-meta { color: var(--muted); font-size: .91rem; margin-top: .19rem; }
+.career-description { color: var(--muted); margin-top: .55rem; white-space: pre-line; }
+.skill-list { display: flex; flex-wrap: wrap; gap: .5rem; }
+.skill-list li { border: 1px solid var(--line); background: var(--shine); border-radius: 2rem; font-size: .9rem; padding: .42rem .66rem; overflow-wrap: anywhere; max-width: 100%; }
 .home-reel { padding-top: clamp(4.6rem,10vw,9.2rem); }
 .biography-section h2, .reel-copy h2, .featured-section h2, .invite-panel h2 { margin-top: .23em; }
 .bio-copy { display: grid; gap: 1.05rem; color: var(--muted); font-size: clamp(1.05rem,1.65vw,1.24rem); }
@@ -591,7 +611,7 @@ details[open] ul { animation: entrance .3s both ease-out; }
   .portrait-stage { margin-inline: auto; width: min(100%, 26rem); }
   .portrait-stage .orbit { width: 110%; }
   .portrait-image { aspect-ratio: 1 / 1.065; }
-  .biography-section, .home-reel, .contact-hero, .spotlight-grid { grid-template-columns: 1fr; }
+  .biography-section, .career-section, .home-reel, .contact-hero, .spotlight-grid { grid-template-columns: 1fr; }
   .spotlight-grid > .work-card:first-child { grid-row: auto; }
   .secondary-panel { grid-template-columns: 1fr; }
   .secondary-art { width: 53%; right: -12%; top: -25%; opacity: .34; }
