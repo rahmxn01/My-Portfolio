@@ -29,7 +29,7 @@ function nav(route) {
 
 const footer = `<footer class="site-footer shell">
   <div><a class="wordmark" href="/" aria-label="Rahman home">${mark}</a><p>${esc(site.location)}</p></div>
-  <nav class="social-links" aria-label="Social links">${social(site.behance, 'Behance')}${social(site.instagram, 'Instagram')}${social(site.whatsapp, 'WhatsApp')}<a href="${email}">Email</a></nav>
+  <nav class="social-links" aria-label="Social links">${social(site.linkedin, 'LinkedIn')}${social(site.behance, 'Behance')}${social(site.instagram, 'Instagram')}${social(site.whatsapp, 'WhatsApp')}<a href="${email}">Email</a></nav>
   <a class="subtle-link" href="#top">Back to top</a>
 </footer>`;
 
@@ -41,7 +41,7 @@ const dialog = `<dialog class="media-dialog glass" aria-labelledby="media-title"
 function layout(route, title, description, content, {notFound = false} = {}) {
   const fullTitle = title ? title + ' | ' + site.name : site.name + ' | Graphic Designer, Video Editor & Cinematographer';
   const canonical = origin && !preview && !notFound ? origin + route : '';
-  const profile = { '@context': 'https://schema.org', '@type': 'Person', name: site.name, jobTitle: ['Graphic Designer', 'Video Editor', 'Cinematographer'], address: {'@type':'PostalAddress', addressLocality:'New Delhi', addressCountry:'IN'}, sameAs: [site.behance, site.instagram], ...(canonical ? {url: canonical, image: origin + '/assets/portrait.webp'} : {}) };
+  const profile = { '@context': 'https://schema.org', '@type': 'Person', name: site.name, jobTitle: ['Graphic Designer', 'Video Editor', 'Cinematographer'], address: {'@type':'PostalAddress', addressLocality:'New Delhi', addressCountry:'IN'}, sameAs: [site.behance, site.instagram, site.linkedin], ...(canonical ? {url: canonical, image: origin + '/assets/portrait.webp'} : {}) };
   return `<!doctype html>
 <html lang="en" data-theme="dark"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -68,12 +68,12 @@ const ordered = (featured, entries) => [...new Set([...featured, ...entries])];
 const galleryPath = { design: '/work/design/', film: '/work/film/' };
 const tag = (label) => `<p class="eyebrow"><span></span>${esc(label)}</p>`;
 
-function card(entry, type) {
+function card(entry, type, summary = '') {
   const image = entry.image ? '/assets/' + entry.image : '';
   return `<article class="work-card" data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
     <a class="card-link glass" data-tilt="card" href="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="https://drive.google.com/file/d/' + esc(entry.id) + '/preview"' : ''}>
       <div class="card-art">${image ? '<img src="' + esc(image) + '" alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : ''}</div>
-      <div class="card-text"><div><p>${esc(entry.category)}</p><h3>${esc(entry.title)}</h3></div><span class="card-action" aria-hidden="true">${type === 'film' ? '▶' : '+'}</span></div>
+      <div class="card-text"><div><p>${esc(entry.category)}</p><h3>${esc(entry.title)}</h3>${summary ? '<p class="card-summary">' + esc(summary) + '</p>' : ''}</div><span class="card-action" aria-hidden="true">${type === 'film' ? '▶' : '+'}</span></div>
     </a></article>`;
 }
 const grid = (entries, type) => `<div class="work-grid ${type}-grid">${entries.map(entry => card(entry, type)).join('')}</div>`;
@@ -93,10 +93,22 @@ const contactStrip = `<section id="contact" class="shell bottom-section" data-re
 </div></section>`;
 
 const bio = `<section class="shell biography-section" id="about" data-reveal>
-  <div class="biography-panel glass">
-    <div class="biography-heading">${tag('About me')}<h2>Visuals with a<br>point of view.</h2></div>
+  <article class="biography-panel glass">
+    <div class="biography-heading">${tag('About me')}<h2>Visuals with a point of view.</h2></div>
     <div class="bio-copy">${site.bio.map(paragraph=>'<p>'+esc(paragraph)+'</p>').join('')}</div>
-  </div>
+  </article>
+  <aside class="profile-panel glass" aria-labelledby="profile-heading">
+    <div class="profile-heading"><div>
+      ${tag('Professional profile')}
+      <h2 id="profile-heading">${esc(site.name)}</h2>
+    </div><span class="profile-icon" aria-hidden="true">in</span></div>
+    <dl class="profile-facts">
+      <div><dt>Practice</dt><dd>Freelance graphic design and video editing</dd></div>
+      <div><dt>Experience</dt><dd>Over five years in creative work</dd></div>
+      <div><dt>Based in</dt><dd>${esc(site.location)}</dd></div>
+    </dl>
+    ${pill(site.linkedin,'View LinkedIn profile','',true)}
+  </aside>
 </section>`;
 
 const reel = `<a class="reel-tile glass" data-tilt="reel" href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4">
@@ -104,7 +116,18 @@ const reel = `<a class="reel-tile glass" data-tilt="reel" href="/assets/hero.mp4
   <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>Play cinematography reel</span></span>
 </a>`;
 
-const home = `<section class="about-hero shell" aria-labelledby="hero-heading">
+const spotlight = `<section class="shell featured-section" id="selected-work" data-reveal aria-labelledby="selected-heading">
+  <div class="section-head"><div>${tag('Portfolio')}<h2 id="selected-heading">Selected work</h2></div>${pill('/work/','View full portfolio')}</div>
+  <div class="spotlight-grid">
+    ${site.spotlight.map(({type,id,summary}) => {
+      const entries = type === 'design' ? work.design : work.films;
+      const entry = entries.find(project => project.id === id);
+      return entry ? card(entry, type, summary) : '';
+    }).join('')}
+  </div>
+</section>`;
+
+const home = `<section class="about-hero shell glass" aria-labelledby="hero-heading">
   <div class="hero-copy">${tag('Independent creative')}<h1 id="hero-heading">Shaquib<br><span>Rahman<span class="accent">.</span></span></h1>
     <p class="intro-copy">I work across graphic design, video editing and cinematography, with a focus on visual storytelling.</p>
     <div class="action-row">${pill('/work/','Explore my work','primary')}${pill('/contact/','Get in touch')}</div>
@@ -123,8 +146,8 @@ const home = `<section class="about-hero shell" aria-labelledby="hero-heading">
   <a href="/services/#cinematography"><span class="discipline-mark cinema-mark" aria-hidden="true"></span>Cinematography</a>
 </div>
 ${bio}
+${spotlight}
 <section class="shell home-reel" data-reveal><div class="reel-copy">${tag('In motion')}<h2>See the work<br>in motion.</h2><p>Selected scenes from my cinematography and editing portfolio.</p>${pill('/work/film/','Browse video work')}</div>${reel}</section>
-<section class="shell featured-section" data-reveal><div class="section-head"><div>${tag('Portfolio')}<h2>Selected work</h2></div>${pill('/work/','View portfolio')}</div>${grid(featuredDesign,'design')}</section>
 ${contactStrip}`;
 
 const workIndex = `${pageIntro('Portfolio','Selected work.','Graphic design, video editing, motion graphics and cinematography.', '<div class="action-row">' + pill('#design','Graphic design','primary') + pill('#motion','Video & motion') + '</div>')}
@@ -149,6 +172,13 @@ function archivePage(label, title, description, entries, type) {
 }
 
 const serviceIds = ['graphic-design','video-motion','cinematography'];
+const approach = `<section class="shell approach-section" aria-labelledby="approach-heading" data-reveal>
+  <div class="section-head"><div>${tag('Process')}<h2 id="approach-heading">From brief to delivery.</h2></div></div>
+  <ol class="approach-list glass">${site.approach.map(step =>
+    `<li><h3>${esc(step.title)}</h3><p>${esc(step.description)}</p></li>`
+  ).join('')}</ol>
+</section>`;
+
 const services = `${pageIntro('Services', 'What I do.', 'Design, editing and camera work for creators and brands.') }
 <section id="services" class="shell service-grid" aria-label="Creative services">
   ${site.services.map((service,index)=>`<article id="${serviceIds[index]}" class="service-card glass" data-reveal>
@@ -157,7 +187,7 @@ const services = `${pageIntro('Services', 'What I do.', 'Design, editing and cam
     <details><summary>What’s included<span class="detail-toggle" aria-hidden="true"></span></summary><ul>${service.items.map(item=>'<li>'+esc(item)+'</li>').join('')}</ul></details>
     ${pill('/contact/?service='+encodeURIComponent(service.name),'Discuss a project')}
   </article>`).join('')}
-</section>${contactStrip}`;
+</section>${approach}${contactStrip}`;
 
 const contact = `<section class="shell contact-hero">
   <div class="contact-intro">${tag('Contact')}<h1>Let’s make<br>something <span class="accent">move.</span></h1>
@@ -179,6 +209,7 @@ const contact = `<section class="shell contact-hero">
   </div>
 </section>
 <section class="shell contact-links" aria-label="Other ways to reach Rahman" data-reveal>
+  <div class="channel-card glass"><h2>LinkedIn</h2><p>Connect with me professionally.</p>${pill(site.linkedin,'Open LinkedIn','',true)}</div>
   <div class="channel-card glass"><h2>WhatsApp</h2><p>Start a conversation about a project.</p>${pill(site.whatsapp,'Open WhatsApp','',true)}</div>
   <div class="channel-card glass"><h2>Instagram</h2><p>Follow recent films and behind-the-scenes work.</p>${pill(site.instagram,'Open Instagram','',true)}</div>
   <div class="channel-card glass"><h2>Behance</h2><p>Explore the full design case studies.</p>${pill(site.behance,'Open Behance','',true)}</div>
