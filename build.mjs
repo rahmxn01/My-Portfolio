@@ -113,7 +113,7 @@ const bio = `<section class="shell biography-section" id="about" data-reveal>
 
 function professionalHistory(title, entries, id) {
   if (!entries.length) return '';
-  return `<section class="career-panel glass" aria-labelledby="${id}">
+  return `<section class="career-panel glass" data-tilt="career" aria-labelledby="${id}">
     <h2 id="${id}">${esc(title)}</h2>
     <ol class="career-list">${entries.map(({title, organization, employment, period, location, description}) => `<li>
       <div class="career-entry">
