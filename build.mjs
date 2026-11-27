@@ -48,8 +48,8 @@ function layout(route, title, description, content, {notFound = false} = {}) {
 <title>${esc(fullTitle)}</title><meta name="description" content="${esc(description)}">
 ${preview || notFound ? '<meta name="robots" content="noindex">' : ''}
 ${canonical ? '<link rel="canonical" href="' + esc(canonical) + '"><meta property="og:url" content="' + esc(canonical) + '">' : ''}
-<meta name="theme-color" content="#100d16">
-<meta property="og:site_name" content="Rahman"><meta property="og:type" content="${route === '/' ? 'profile' : 'website'}">
+<meta name="theme-color" content="#170b10">
+<meta property="og:site_name" content="Rahmanicfolio"><meta property="og:type" content="${route === '/' ? 'profile' : 'website'}">
 <meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}">
 <meta name="twitter:card" content="summary_large_image">
 ${canonical ? '<meta property="og:image" content="' + esc(origin + '/assets/share.webp') + '"><meta property="og:image:alt" content="Shaquib Rahman, independent creative">' : ''}
@@ -71,7 +71,7 @@ const tag = (label) => `<p class="eyebrow"><span></span>${esc(label)}</p>`;
 function card(entry, type) {
   const image = entry.image ? '/assets/' + entry.image : '';
   return `<article class="work-card" data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
-    <a class="card-link glass" data-tilt href="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="https://drive.google.com/file/d/' + esc(entry.id) + '/preview"' : ''}>
+    <a class="card-link glass" data-tilt="card" href="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="https://drive.google.com/file/d/' + esc(entry.id) + '/preview"' : ''}>
       <div class="card-art">${image ? '<img src="' + esc(image) + '" alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : ''}</div>
       <div class="card-text"><div><p>${esc(entry.category)}</p><h3>${esc(entry.title)}</h3></div><span class="card-action" aria-hidden="true">${type === 'film' ? '▶' : '+'}</span></div>
     </a></article>`;
@@ -93,25 +93,27 @@ const contactStrip = `<section id="contact" class="shell bottom-section" data-re
 </div></section>`;
 
 const bio = `<section class="shell biography-section" id="about" data-reveal>
-  <div>${tag('About me')}<h2>Visuals with a<br>point of view.</h2></div>
-  <div class="bio-copy">${site.bio.map(paragraph=>'<p>'+esc(paragraph)+'</p>').join('')}</div>
+  <div class="biography-panel glass">
+    <div class="biography-heading">${tag('About me')}<h2>Visuals with a<br>point of view.</h2></div>
+    <div class="bio-copy">${site.bio.map(paragraph=>'<p>'+esc(paragraph)+'</p>').join('')}</div>
+  </div>
 </section>`;
 
-const reel = `<a class="reel-tile glass" data-tilt href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4">
+const reel = `<a class="reel-tile glass" data-tilt="reel" href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4">
   <img src="/assets/hero.webp" alt="" loading="lazy" width="1600" height="680">
   <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>Play cinematography reel</span></span>
 </a>`;
 
 const home = `<section class="about-hero shell" aria-labelledby="hero-heading">
   <div class="hero-copy">${tag('Independent creative')}<h1 id="hero-heading">Shaquib<br><span>Rahman<span class="accent">.</span></span></h1>
-    <p class="intro-copy">Graphic designer, video editor and cinematographer based in New Delhi, India.</p>
+    <p class="intro-copy">I work across graphic design, video editing and cinematography, with a focus on visual storytelling.</p>
     <div class="action-row">${pill('/work/','Explore my work','primary')}${pill('/contact/','Get in touch')}</div>
   </div>
   <div class="portrait-stage">
     <div class="portrait-halo">${orbit}</div>
-    <figure class="portrait-shell glass" data-tilt>
+    <figure class="portrait-shell glass" data-tilt="portrait">
       <div class="portrait-image"><img src="/assets/portrait.webp" alt="Shaquib Rahman against a red backdrop" width="1100" height="1377" fetchpriority="high"></div>
-      <figcaption class="portrait-label glass"><strong>Shaquib Rahman</strong><span>New Delhi, India</span></figcaption>
+      <figcaption class="portrait-label glass"><span class="portrait-location" aria-hidden="true"></span>${esc(site.location)}</figcaption>
     </figure>
   </div>
 </section>

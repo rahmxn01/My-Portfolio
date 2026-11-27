@@ -15,16 +15,18 @@ Open [the local preview](http://127.0.0.1:8769/). Run the build again after chan
 
 ## Update the live site
 
-The portfolio is live at [shaquib-rahman.pages.dev](https://shaquib-rahman.pages.dev/). Its source lives in [rahmxn01/My-Portfolio](https://github.com/rahmxn01/My-Portfolio/).
+The portfolio is live at [rahmanicfolio.pages.dev](https://rahmanicfolio.pages.dev/). Its source lives in [rahmxn01/My-Portfolio](https://github.com/rahmxn01/My-Portfolio/).
 
-This Cloudflare Pages project uses Direct Upload. After committing your updates to GitHub, set `SITE_URL` to `https://shaquib-rahman.pages.dev` in your shell and run `node build.mjs`. For PowerShell:
+The former address at [shaquib-rahman.pages.dev](https://shaquib-rahman.pages.dev/) redirects to the corresponding page on Rahmanicfolio.
+
+The Rahmanicfolio Cloudflare Pages project uses Direct Upload. After committing your updates to GitHub, set `SITE_URL` to `https://rahmanicfolio.pages.dev` in your shell and run `node build.mjs`. For PowerShell:
 
 ```powershell
-$env:SITE_URL = 'https://shaquib-rahman.pages.dev'
+$env:SITE_URL = 'https://rahmanicfolio.pages.dev'
 node build.mjs
 ```
 
-In the Cloudflare dashboard, open **Workers & Pages**, select **shaquib-rahman**, and choose **Create a new deployment**. Select **Production** and upload the resulting `dist` folder. Open the live site after deployment to check the update.
+In the Cloudflare dashboard, open **Workers & Pages**, select **rahmanicfolio**, and choose **Create a new deployment**. Select **Production** and upload the resulting `dist` folder. Open the live site after deployment to check the update.
 
 ## Set up a separate Git-connected Pages project
 
