@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/", "/index.html", "/admin", "/admin/*", "/work", "/work/*", "/api/work/covers/*", "/assets/hero.mp4", "/sitemap.xml"],
+  "include": ["/", "/index.html", "/admin", "/admin/*", "/work", "/work/*", "/services", "/services/*", "/contact", "/contact/*", "/api/work/covers/*", "/api/site/media/*", "/assets/hero.mp4", "/sitemap.xml"],
   "exclude": []
 }

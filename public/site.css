@@ -145,6 +145,8 @@ main:focus { outline: 0; }
 }
 .wordmark { justify-self: start; display: inline-flex; gap: .4rem; align-items: center; font-size: 1.27rem; font-weight: 700; letter-spacing: -.065em; white-space: nowrap; }
 .brand-period { margin-left: -.4rem; color: var(--accent); }
+.brand-name { max-width: min(36vw, 12rem); overflow: hidden; text-overflow: ellipsis; padding-bottom: .04em; }
+.brand-name .brand-period { margin-left: 0; }
 .brand-icon {
   display: inline-block;
   width: 1.02rem;
@@ -202,6 +204,7 @@ h1 { font-size: clamp(3.5rem,8.3vw,8rem); }
 h2 { font-size: clamp(2.1rem,4.8vw,4.2rem); }
 h3 { font-size: 1.28rem; }
 .intro-copy { max-width: 34ch; color: var(--muted); font-size: clamp(1.05rem,1.82vw,1.32rem); line-height: 1.5; }
+.hero-copy, .contact-intro, .secondary-copy { overflow-wrap: anywhere; }
 .action-row { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.45rem; }
 .pill {
   display: inline-flex;

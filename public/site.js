@@ -253,10 +253,11 @@ if (form) {
     const service = data.get('service');
     const brief = data.get('brief').trim();
     const subject = service ? 'Project inquiry · ' + service : 'Project inquiry';
-    const body = 'Hi Rahman,\n\n' + brief;
+    const greeting = 'Hi ' + form.dataset.contactName + ',\n\n';
+    const body = greeting + brief;
     if (event.submitter?.value === 'whatsapp') {
       const destination = new URL(form.dataset.whatsapp);
-      destination.searchParams.set('text', 'Hi Rahman,\n\n' + subject + (brief ? '\n\n' + brief : ''));
+      destination.searchParams.set('text', greeting + subject + (brief ? '\n\n' + brief : ''));
       window.open(destination, '_blank', 'noopener');
       status.textContent = 'Review and send your message in WhatsApp.';
       return;

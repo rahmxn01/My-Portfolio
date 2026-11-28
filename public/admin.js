@@ -3,12 +3,12 @@ const login = document.querySelector('#admin-login');
 const editor = document.querySelector('#admin-work');
 const coverLimit = 384 * 1024;
 
-function setStatus(message, isError = false) {
+export function setStatus(message, isError = false) {
   status.textContent = message;
   status.toggleAttribute('data-error', isError);
 }
 
-async function requestJson(path, body) {
+export async function requestJson(path, body) {
   const response = await fetch(path, body === undefined ? {} : {
     method:'POST',
     headers:{'Content-Type':'application/json'},
@@ -48,7 +48,7 @@ function readBase64(blob) {
   });
 }
 
-async function prepareCover(file) {
+export async function prepareCover(file) {
   if (!file || !['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 25 * 1024 * 1024) {
     throw new Error('Choose a JPEG, PNG or WebP cover under 25 MB.');
   }
