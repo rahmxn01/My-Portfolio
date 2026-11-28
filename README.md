@@ -1,6 +1,20 @@
 # Rahman portfolio
 
-A static creative portfolio for Shaquib Rahman. The source uses HTML, CSS, modern browser JavaScript and a dependency-free Node.js build. The open-source Barlow Condensed and DM Sans fonts are bundled with their licenses. The finished site serves regular static files and requires no OpenAI account, API, database or paid service.
+A creative portfolio for Shaquib Rahman. The source uses HTML, CSS, browser JavaScript and a dependency-free Node.js build. The open-source Barlow Condensed and DM Sans fonts are bundled with their licenses. The Work editor uses Cloudflare Pages Functions and D1. The portfolio runs independently of OpenAI accounts and APIs.
+
+## Design foundation
+
+The Liquid Glass interface uses the existing warm red and plum gradients in dark mode and the existing lavender and rose gradients in light mode. The page retains its diagonal 155° base gradient and its three ambient radial lights.
+
+| Role | Dark mode | Light mode |
+| --- | --- | --- |
+| Background | `#170b10` to `#0e0709` | `#f7eff9` |
+| Text and muted text | `#fff5f1`, `#d9bbb8` | `#261932`, `#544360` |
+| Accent and highlight | `#ff9d85`, `#ffc1ab` | `#9c392e`, `#5c4190` |
+| Translucent glass and opaque fallback | `#2b161cbb`, `#261319` | `#fff8ffad`, `#f1e3f4` |
+| Reflective rim and shine | `#ffe3d268`, `#ffd6c418` | `#ffffffef`, `#ffffffc9` |
+
+DM Sans remains the interface typeface in weights 400–700, with the system sans-serif as a fallback. The existing glass panels use translucent fills, inset rim lighting, warm ambient shadows and selective background blur. Shared CSS variables control glass density, blur, curves and motion. Artwork and video retain their source colors.
 
 ## Preview locally
 
@@ -82,6 +96,8 @@ About is the landing page at `/`. Work links to the Design and Video & Motion ar
 A design entry needs an `id`, `title`, `category`, `image` filename and a project `url`. A film entry uses the Google Drive file ID as `id` and the Drive viewing URL as `url`. Keep those files viewable to anyone with the link for embedded playback. Compress thumbnail images to WebP and put them in `public/assets`. Use descriptive titles for accessible gallery entries. For assets directly on Pages, keep each file under 25 MiB.
 
 To supply a smaller image for a project card, add a 420-pixel-wide WebP in `public/assets` and set the entry’s optional `thumbnail` to that filename and `imageWidth` to the original image’s width in pixels. When replacing a project cover, update both files and the width, or remove both optional fields.
+
+The build creates one detail page per existing portfolio item under `/work/design/` or `/work/film/`. Project titles open those pages and cover images open the media preview. The Work editor creates detail pages for new entries automatically. The Contact form prepares a message in email or WhatsApp so the visitor can review it before sending.
 
 ## Portfolio sources
 

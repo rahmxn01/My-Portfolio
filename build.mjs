@@ -1,5 +1,5 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { card, esc } from './public/_worker.js';
+import { card, esc, projectContent, projectDescription, projectPath } from './public/_worker.js';
 
 const readJson = (file) => readFile(new URL(file, import.meta.url), 'utf8').then(JSON.parse);
 const [site, work] = await Promise.all([readJson('./content/site.json'), readJson('./content/work.json')]);
@@ -15,10 +15,10 @@ const social = (href, label) => `<a href="${esc(href)}"${external}>${esc(label)}
 const mark = '<span class="brand-icon" aria-hidden="true"></span>rahman<span class="brand-period">.</span>';
 
 function nav(route) {
-  return `<header class="site-header shell" id="top"><div class="header-bar glass">
+  return `<span class="scroll-sentinel" id="top" aria-hidden="true"></span><header class="site-header shell"><div class="header-bar glass">
     <a class="wordmark" href="/" aria-label="Rahman home">${mark}</a>
     <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation">
-      ${links.map(([path,title])=>`<a href="${path}"${route === path || (path === '/work/' && route.startsWith(path)) ? ' aria-current="page"' : ''}>${title}</a>`).join('')}
+      ${links.map(([path,title])=>`<a href="${path}"${path === '/contact/' ? ' class="nav-contact"' : ''}${route === path || (path === '/work/' && route.startsWith(path)) ? ' aria-current="page"' : ''}>${title}</a>`).join('')}
     </nav>
     <div class="header-controls">
       <button class="mobile-menu icon-button" type="button" aria-controls="primary-nav" aria-expanded="false" hidden>Menu</button>
@@ -34,11 +34,11 @@ const footer = `<footer class="site-footer shell">
 </footer>`;
 
 const dialog = `<dialog class="media-dialog glass" aria-labelledby="media-title">
-  <div class="dialog-bar"><h2 id="media-title"></h2><form method="dialog"><button class="icon-button close-dialog" aria-label="Close media">×</button></form></div>
+  <div class="dialog-bar"><h2 id="media-title"></h2><button class="pill media-expand" type="button" aria-pressed="false" hidden>Fullscreen</button><form method="dialog"><button class="icon-button close-dialog" aria-label="Close media">×</button></form></div>
   <div class="dialog-body"></div><div class="dialog-footer"></div>
 </dialog>`;
 
-function layout(route, title, description, content, {notFound = false} = {}) {
+function layout(route, title, description, content, {notFound = false, shareImage = '/assets/share.webp'} = {}) {
   const fullTitle = title ? title + ' | ' + site.name : site.name + ' | Graphic Designer, Video Editor & Cinematographer';
   const canonical = origin && !preview && !notFound ? origin + route : '';
   const profile = { '@context': 'https://schema.org', '@type': 'Person', name: site.name, jobTitle: ['Graphic Designer', 'Video Editor', 'Cinematographer'], address: {'@type':'PostalAddress', addressLocality:'New Delhi', addressCountry:'IN'}, sameAs: [site.behance, site.instagram, site.linkedin], ...(canonical ? {url: canonical, image: origin + '/assets/portrait.webp'} : {}) };
@@ -52,7 +52,7 @@ ${canonical ? '<link rel="canonical" href="' + esc(canonical) + '"><meta propert
 <meta property="og:site_name" content="Rahmanicfolio"><meta property="og:type" content="${route === '/' ? 'profile' : 'website'}">
 <meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}">
 <meta name="twitter:card" content="summary_large_image">
-${canonical ? '<meta property="og:image" content="' + esc(origin + '/assets/share.webp') + '"><meta property="og:image:alt" content="Shaquib Rahman, independent creative">' : ''}
+${canonical ? '<meta property="og:image" content="' + esc(origin + shareImage) + '"><meta property="og:image:alt" content="' + esc(title || 'Shaquib Rahman, independent creative') + '">' : ''}
 <script src="/theme.js"></script>
 <link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/site.css">
 <link rel="preload" as="font" href="/assets/dm-sans.woff2" type="font/woff2" crossorigin>
@@ -129,7 +129,8 @@ const professionalDetails = experience.length || education.length
     </div>`
   : '';
 
-const reel = `<a class="reel-tile glass" data-tilt="reel" href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4">
+const reelMedia = 'href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4"';
+const reel = `<a class="reel-tile glass" data-tilt="reel" ${reelMedia}>
   <img src="/assets/hero.webp" srcset="/assets/hero-small.webp 800w, /assets/hero.webp 1600w" sizes="(max-width: 44rem) 92vw, 52rem" alt="" loading="lazy" decoding="async" width="1600" height="680">
   <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>Play cinematography reel</span></span>
 </a>`;
@@ -147,9 +148,9 @@ const spotlight = `<section class="shell featured-section" id="selected-work" da
 </section>`;
 
 const home = `<section class="about-hero shell glass" aria-labelledby="hero-heading">
-  <div class="hero-copy">${tag('Independent creative')}<h1 id="hero-heading">Shaquib<br><span>Rahman<span class="accent">.</span></span></h1>
-    <p class="intro-copy">I work across graphic design, video editing and cinematography, with a focus on visual storytelling.</p>
-    <div class="action-row">${pill('/work/','Explore my work','primary')}${pill('/contact/','Get in touch')}</div>
+  <div class="hero-copy">${tag('Shaquib Rahman · Independent creative')}<h1 id="hero-heading"><span>I design identities.</span> <span>I craft stories.</span> <span>I make things move.</span></h1>
+    <p class="intro-copy">I’m a graphic designer, video editor and cinematographer based in New Delhi.</p>
+    <div class="action-row">${pill('/work/','Explore my work','primary')}<a class="pill" ${reelMedia}>Play showreel</a></div>
   </div>
   <div class="portrait-stage">
     <div class="portrait-halo">${orbit}</div>
@@ -215,13 +216,13 @@ const contact = `<section class="shell contact-hero">
   </div>
   <div class="contact-frame glass">
     <h2>Tell me about your project</h2>
-    <form class="inquiry-form" data-email="${esc(site.email)}" hidden>
+    <form class="inquiry-form" data-email="${esc(site.email)}" data-whatsapp="${esc(site.whatsapp)}" hidden>
       <fieldset><legend>What do you need?</legend><div class="choice-list">
       ${[...site.services.map(service=>service.name),'Something else'].map(service=>`<label><input type="radio" name="service" value="${esc(service)}"><span>${esc(service)}</span></label>`).join('')}
       </div></fieldset>
       <label class="message-field" for="brief">Project brief <span>(optional)</span></label>
       <textarea id="brief" name="brief" rows="4" maxlength="1300" placeholder="A few lines about your idea, deliverables or timeline"></textarea>
-      <button class="pill primary" type="submit">Open email draft</button>
+      <div class="contact-actions"><button class="pill primary" type="submit">Open email draft</button><button class="pill" type="submit" value="whatsapp">Continue on WhatsApp</button></div>
     </form>
     <a class="subtle-link direct-email" href="${email}">${esc(site.email)}</a>
     <button class="copy-button pill" type="button" data-copy-email="${esc(site.email)}" hidden>Copy email</button>
@@ -247,9 +248,20 @@ const pages = [
   ['/404.html', 'Page Unavailable', 'The requested page could not be found.', pageIntro('404','Off frame.','This page couldn’t be found.', '<div class="action-row">' + pill('/','Back to About','primary') + '</div>'), {notFound:true}],
 ];
 
+const projectSummaries = new Map(site.spotlight.map(project => [projectPath(project.type,project.id), project.summary]));
+for (const [type, entries] of [['design',ordered(featuredDesign,work.design)], ['film',ordered(featuredFilm,work.films)]]) {
+  entries.forEach((entry,index) => {
+    const path = projectPath(type,entry.id);
+    const neighbors = [entries[index + 1], entries[index - 1], entries[0]].filter(item => item && item !== entry);
+    pages.push([path,entry.title,projectDescription(entry,type),projectContent(entry,type,projectSummaries.get(path),[...new Set(neighbors)].slice(0,2)),
+      entry.image ? {shareImage:'/assets/' + entry.image} : {}]);
+  });
+}
+
 await rm(output, {recursive:true,force:true});
 await cp(new URL('./public/', import.meta.url), output, {recursive:true});
-for (const [route,title,description,content,options] of pages) {
+const projectShell = ['/work/project-shell/','Project unavailable','This project could not be found.',pageIntro('Work','Project unavailable.','Browse the portfolio to see more work.',pill('/work/','Back to Work','primary')),{notFound:true}];
+for (const [route,title,description,content,options] of [...pages,projectShell]) {
   const file = new URL('.' + route + (route.endsWith('/') ? 'index.html' : ''), output);
   await mkdir(new URL('./',file), {recursive:true});
   await writeFile(file, layout(route,title,description,content,options));
