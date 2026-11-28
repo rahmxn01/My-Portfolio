@@ -53,9 +53,10 @@ ${canonical ? '<link rel="canonical" href="' + esc(canonical) + '"><meta propert
 <meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}">
 <meta name="twitter:card" content="summary_large_image">
 ${canonical ? '<meta property="og:image" content="' + esc(origin + '/assets/share.webp') + '"><meta property="og:image:alt" content="Shaquib Rahman, independent creative">' : ''}
+<script src="/theme.js"></script>
 <link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/site.css">
 <link rel="preload" as="font" href="/assets/dm-sans.woff2" type="font/woff2" crossorigin>
-<script src="/theme.js"></script><script src="/site.js" defer></script>
+<script src="/site.js" defer></script>
 ${route === '/' ? '<script type="application/ld+json">' + JSON.stringify(profile).replaceAll('<','\\u003c') + '</script>' : ''}
 </head><body><a class="skip" href="#main">Skip to content</a>${nav(route)}<main id="main" tabindex="-1">${content}</main>${footer}${dialog}</body></html>\n`;
 }
@@ -129,17 +130,18 @@ const professionalDetails = experience.length || education.length
   : '';
 
 const reel = `<a class="reel-tile glass" data-tilt="reel" href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4">
-  <img src="/assets/hero.webp" alt="" loading="lazy" width="1600" height="680">
+  <img src="/assets/hero.webp" srcset="/assets/hero-small.webp 800w, /assets/hero.webp 1600w" sizes="(max-width: 44rem) 92vw, 52rem" alt="" loading="lazy" decoding="async" width="1600" height="680">
   <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>Play cinematography reel</span></span>
 </a>`;
 
 const spotlight = `<section class="shell featured-section" id="selected-work" data-reveal aria-labelledby="selected-heading">
   <div class="section-head"><div>${tag('Portfolio')}<h2 id="selected-heading">Selected work</h2></div>${pill('/work/','View full portfolio')}</div>
   <div class="spotlight-grid">
-    ${site.spotlight.map(({type,id,summary}) => {
+    ${site.spotlight.map(({type,id,summary}, index) => {
       const entries = type === 'design' ? work.design : work.films;
       const entry = entries.find(project => project.id === id);
-      return entry ? card(entry, type, summary) : '';
+      const sizes = index === 0 ? '(max-width: 44rem) 92vw, (max-width: 82rem) 55vw, 45rem' : '(max-width: 44rem) 34vw, 14rem';
+      return entry ? card(entry, type, summary, sizes) : '';
     }).join('')}
   </div>
 </section>`;
@@ -152,7 +154,7 @@ const home = `<section class="about-hero shell glass" aria-labelledby="hero-head
   <div class="portrait-stage">
     <div class="portrait-halo">${orbit}</div>
     <figure class="portrait-shell glass" data-tilt="portrait">
-      <div class="portrait-image"><img src="/assets/portrait.webp" alt="Shaquib Rahman against a red backdrop" width="1100" height="1377" fetchpriority="high"></div>
+      <div class="portrait-image"><img src="/assets/portrait.webp" srcset="/assets/portrait-small.webp 560w, /assets/portrait.webp 1100w" sizes="(max-width: 44rem) min(85vw, 26rem), (max-width: 70rem) 40vw, 31.25rem" alt="Shaquib Rahman against a red backdrop" width="1100" height="1377" fetchpriority="high"></div>
       <figcaption class="portrait-label glass"><span class="portrait-location" aria-hidden="true"></span>${esc(site.location)}</figcaption>
     </figure>
   </div>

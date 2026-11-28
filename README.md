@@ -81,6 +81,8 @@ About is the landing page at `/`. Work links to the Design and Video & Motion ar
 
 A design entry needs an `id`, `title`, `category`, `image` filename and a project `url`. A film entry uses the Google Drive file ID as `id` and the Drive viewing URL as `url`. Keep those files viewable to anyone with the link for embedded playback. Compress thumbnail images to WebP and put them in `public/assets`. Use descriptive titles for accessible gallery entries. For assets directly on Pages, keep each file under 25 MiB.
 
+To supply a smaller image for a project card, add a 420-pixel-wide WebP in `public/assets` and set the entry’s optional `thumbnail` to that filename and `imageWidth` to the original image’s width in pixels. When replacing a project cover, update both files and the width, or remove both optional fields.
+
 ## Portfolio sources
 
 Carrd supplies the profile, biography, contact details and original portfolio links. The design archive contains 44 locally stored Behance covers linked to their full projects. The film archive indexes 62 videos from the linked long-form, cinematography, interiors and motion graphics folders. The homepage reel, supplied About portrait, design covers and video thumbnails are stored with the site. Longer original videos are played through Google Drive, and full design case studies remain available through Behance.
