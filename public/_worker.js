@@ -3,6 +3,7 @@ export const esc = (value) => String(value).replace(/[&<>"']/g, (char) =>
 
 const originalProjects = []; // Filled by build.mjs.
 const originalSite = {}; // Filled by build.mjs.
+const publishedProjectCovers = {}; // Filled by build.mjs.
 const profileFields = [
   ['name','Name','text',110],['brand','Wordmark','text',34],['location','Location','text',140],
   ['email','Contact email','email',254],['whatsapp','WhatsApp link','url',1800],
@@ -86,7 +87,7 @@ const listGroups = [
   ['services','Services',[['name','Name','text',100],['description','Description','long',900],['items','What’s included (one line per item)','lines',1200]]],
   ['approach','Process steps',[['title','Title','text',100],['description','Description','long',900]]],
 ];
-const mediaFields = [['portrait','Homepage portrait','/assets/portrait.webp'],['poster','Showreel cover','/assets/hero.webp'],['share','Link preview image','/assets/share.webp'],['icon','Browser tab icon','/assets/favicon.png']];
+const mediaFields = [['portrait','Homepage portrait','/assets/portrait.webp'],['poster','Showreel cover','/assets/covers/showreel.webp'],['share','Link preview image','/assets/share.webp'],['icon','Browser tab icon','/assets/favicon.png']];
 const siteCopyDefaults = Object.fromEntries(copyGroups.flatMap(([,fields]) => fields.map(([key,,,value]) => [key,value])));
 const copyLimit = (kind,key) => key.startsWith('nav') ? 26 : kind === 'long' ? 1200 : kind === 'lines' ? 360 : 160;
 const defaultServices = ['graphic-design','video-motion','cinematography'];
@@ -98,25 +99,30 @@ export function prepareSite(values = {}) {
   };
 }
 function siteMediaUrl(site,key) {
-  return site.media[key] ? '/api/site/media/' + key + '.webp?v=' + site.media[key] : mediaFields.find(([name]) => name === key)[2];
+  const revision = site.media[key];
+  const replaced = key === 'poster' && revision === site.posterReplacesRevision;
+  return revision && !replaced ? '/api/site/media/' + key + '.webp?v=' + revision : mediaFields.find(([name]) => name === key)[2];
 }
 
 const projectKey = (type,id) => type + '/' + id;
 const originals = new Map(originalProjects.map(entry => [projectKey(entry.type,entry.id),entry]));
 export const projectPath = (type, id) => `/work/${type}/${encodeURIComponent(id)}/`;
 const coverPath = (type,id,revision) => `/api/work/covers/${type}/${encodeURIComponent(id)}.webp?v=${revision}`;
-const imagePath = entry => entry.imageUrl || (entry.image ? '/assets/' + entry.image : '');
+const artworkPath = entry => entry.imageUrl || (entry.image ? '/assets/' + entry.image : '');
+const imagePath = entry => entry.cover ? '/assets/' + entry.cover.image : artworkPath(entry);
 const videoFrame = entry => entry.embedUrl || 'https://drive.google.com/file/d/' + encodeURIComponent(entry.id) + '/preview';
 
 export function card(entry, type, summary = '', sizes = '(max-width: 44rem) 44vw, (max-width: 116rem) 30vw, 35rem') {
   const image = imagePath(entry);
-  const responsive = entry.thumbnail && entry.imageWidth
-    ? ' srcset="/assets/' + esc(entry.thumbnail) + ' 420w, ' + esc(image) + ' ' + esc(entry.imageWidth) + 'w" sizes="' + esc(sizes) + '"'
+  const thumbnail = entry.cover?.thumbnail || entry.thumbnail;
+  const width = entry.cover?.width || entry.imageWidth;
+  const responsive = thumbnail && width
+    ? ' srcset="/assets/' + esc(thumbnail) + ' 420w, ' + esc(image) + ' ' + esc(width) + 'w" sizes="' + esc(sizes) + '"'
     : '';
   const details = projectPath(type, entry.id);
   return `<article class="work-card" data-project-type="${type}" data-project-id="${esc(entry.id)}" data-image-sizes="${esc(sizes)}"${summary ? ' data-card-summary' : ''} data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
     <div class="card-link glass" data-tilt="card">
-      <a class="card-art" href="${details}" aria-label="Preview ${esc(entry.title)}" data-project="${details}" data-source="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="' + esc(videoFrame(entry)) + '"' : ''}>
+      <a class="card-art" href="${details}" aria-label="Preview ${esc(entry.title)}" data-project="${details}" data-source="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(type === 'film' ? image : artworkPath(entry))}"${type === 'film' ? ' data-frame="' + esc(videoFrame(entry)) + '"' : ''}>
         ${image ? '<img src="' + esc(image) + '"' + responsive + ' alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : '<span class="card-preview" aria-hidden="true">+</span>'}
       </a>
       <div class="card-text"><div><p class="card-category">${esc(entry.category)}</p><h3><a href="${details}">${esc(entry.title)}</a></h3>${summary ? '<p class="card-summary">' + esc(summary) + '</p>' : ''}</div></div>
@@ -137,7 +143,8 @@ export function projectContent(entry, type, summary = '', neighbors = [], copy =
   const sourceLabel = film ? (sourceHost === 'drive.google.com' ? 'Open on Google Drive' : 'Open on YouTube')
     : (sourceHost === 'behance.net' ? 'View full case study on Behance' : 'View original project');
   const previewText = film ? copy.watchVideo : copy.viewArtwork;
-  const preview = film || image ? `<a class="pill primary" href="${source}" data-media="${type}" data-title="${title}" data-image="${esc(image)}"${film ? ' data-frame="' + esc(videoFrame(entry)) + '"' : ''}>${esc(previewText)}</a>` : '';
+  const previewImage = film ? image : artworkPath(entry);
+  const preview = film || previewImage ? `<a class="pill primary" href="${source}" data-media="${type}" data-title="${title}" data-image="${esc(previewImage)}"${film ? ' data-frame="' + esc(videoFrame(entry)) + '"' : ''}>${esc(previewText)}</a>` : '';
   const more = neighbors.length ? `<section class="shell project-related" aria-labelledby="related-heading">
     <div class="section-head"><h2 id="related-heading">More in ${esc(archive.toLowerCase())}</h2><a class="pill" href="/work/${type}/">View all</a></div>
     <div class="project-related-grid ${type}-grid">${neighbors.map(item => card(item,type,'','(max-width: 44rem) 44vw, (max-width: 116rem) 50vw, 58rem')).join('')}</div>
@@ -150,7 +157,7 @@ export function projectContent(entry, type, summary = '', neighbors = [], copy =
       ${summary ? '<p class="intro-copy">' + esc(summary) + '</p>' : ''}
       </div><div class="project-actions">${preview}<a class="pill" href="${source}" target="_blank" rel="noopener">${sourceLabel}</a></div>
     </header>
-    ${image ? `<figure class="project-art glass"><img src="${esc(image)}" alt="${film ? 'Video cover for ' : 'Artwork for '}${title}" fetchpriority="high" decoding="async"></figure>` : ''}
+    ${image ? `<figure class="project-art glass"><img src="${esc(image)}" alt="${film ? 'Video cover for ' : entry.cover ? 'Project cover for ' : 'Artwork for '}${title}" fetchpriority="high" decoding="async"></figure>` : ''}
     ${entry.details ? `<section class="project-case glass" aria-labelledby="case-study-heading">
       <h2 id="case-study-heading">${esc(copy.caseTitle)}</h2>
       <div>${entry.details.split(/\n\s*\n/).map(paragraph => '<p>' + esc(paragraph) + '</p>').join('')}</div>
@@ -290,7 +297,7 @@ export function renderPortfolio(site, work = {design:[], films:[]}, {origin = ""
   const externalReel = site.reelUrl && projectSource('film',site.reelUrl);
   const reelMedia = `href="${esc(externalReel?.url || '/assets/hero.mp4')}" data-media="${externalReel ? 'film' : 'reel'}" data-title="${esc(copy.reelTitle)}" data-image="${esc(poster)}"${externalReel ? ' data-frame="' + esc(externalReel.embed) + '"' : ' data-video="/assets/hero.mp4"'}`;
   const reel = () => `<a class="reel-tile glass" data-tilt="reel" ${reelMedia}>
-    <img src="${esc(poster)}"${site.media.poster ? '' : ' srcset="/assets/hero-small.webp 800w, /assets/hero.webp 1600w" sizes="(max-width: 44rem) 92vw, (max-width: 116rem) 90vw, 108rem"'} alt="" loading="lazy" decoding="async" width="1600" height="680">
+    <img src="${esc(poster)}"${poster === '/assets/covers/showreel.webp' ? ' srcset="/assets/covers/showreel-small.webp 800w, /assets/covers/showreel.webp 1600w" sizes="(max-width: 44rem) 92vw, (max-width: 116rem) 90vw, 108rem"' : ''} alt="" loading="lazy" decoding="async" width="1600" height="680">
     <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>${esc(site.media.poster || site.reelUrl ? copy.heroReel : 'Play ' + copy.reelTitle.toLowerCase())}</span></span>
   </a>`;
 
@@ -792,6 +799,7 @@ function makeProject(base, change) {
   if (change?.has_cover || base.created_at !== undefined) {
     project.imageUrl = coverPath(project.type,project.id,revision);
     project.thumbnail = null;
+    project.cover = change?.has_cover ? null : publishedProjectCovers[projectKey(project.type,project.id)];
   }
   return project;
 }

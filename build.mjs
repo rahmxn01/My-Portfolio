@@ -28,6 +28,7 @@ let source = await readFile(worker,'utf8');
 for (const [marker, binding, value] of [
   ['const originalProjects = []; // Filled by build.mjs.','originalProjects',catalog],
   ['const originalSite = {}; // Filled by build.mjs.','originalSite',{...site,brand:site.brand.toLowerCase()}],
+  ['const publishedProjectCovers = {}; // Filled by build.mjs.','publishedProjectCovers',work.publishedCovers || {}],
 ]) {
   if (!source.includes(marker)) throw new Error('Missing build marker: ' + binding);
   source = source.replace(marker,() => 'const ' + binding + ' = ' + JSON.stringify(value) + ';');
