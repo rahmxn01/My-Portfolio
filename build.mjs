@@ -1,11 +1,11 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { card, esc } from './public/_worker.js';
 
 const readJson = (file) => readFile(new URL(file, import.meta.url), 'utf8').then(JSON.parse);
 const [site, work] = await Promise.all([readJson('./content/site.json'), readJson('./content/work.json')]);
 const output = new URL('./dist/', import.meta.url);
 const origin = process.env.SITE_URL ? new URL(process.env.SITE_URL).origin : '';
 const preview = process.env.CF_PAGES_BRANCH && process.env.CF_PAGES_BRANCH !== (process.env.PRODUCTION_BRANCH || 'main');
-const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const email = 'mailto:' + site.email;
 const links = [['/', 'About'], ['/work/', 'Work'], ['/services/', 'Services'], ['/contact/', 'Contact']];
 const external = ' target="_blank" rel="noopener"';
@@ -68,15 +68,7 @@ const ordered = (featured, entries) => [...new Set([...featured, ...entries])];
 const galleryPath = { design: '/work/design/', film: '/work/film/' };
 const tag = (label) => `<p class="eyebrow"><span></span>${esc(label)}</p>`;
 
-function card(entry, type, summary = '') {
-  const image = entry.image ? '/assets/' + entry.image : '';
-  return `<article class="work-card" data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
-    <a class="card-link glass" data-tilt="card" href="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="https://drive.google.com/file/d/' + esc(entry.id) + '/preview"' : ''}>
-      <div class="card-art">${image ? '<img src="' + esc(image) + '" alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : ''}</div>
-      <div class="card-text"><div><p>${esc(entry.category)}</p><h3>${esc(entry.title)}</h3>${summary ? '<p class="card-summary">' + esc(summary) + '</p>' : ''}</div><span class="card-action" aria-hidden="true">${type === 'film' ? '▶' : '+'}</span></div>
-    </a></article>`;
-}
-const grid = (entries, type) => `<div class="work-grid ${type}-grid">${entries.map(entry => card(entry, type)).join('')}</div>`;
+const grid = (entries, type) => `<div class="work-grid ${type}-grid" data-managed-work="${type}">${entries.map(entry => card(entry, type)).join('')}</div>`;
 
 function gallerySection(title, entries, type) {
   return `<section class="gallery-section" data-reveal><div class="section-head"><h2>${esc(title)}</h2>${pill(galleryPath[type], type === 'design' ? 'All design projects' : 'All films')}</div>${grid(entries,type)}</section>`;

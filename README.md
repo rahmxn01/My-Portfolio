@@ -13,6 +13,14 @@ python -m http.server 8769 --bind 127.0.0.1 --directory dist
 
 Open [the local preview](http://127.0.0.1:8769/). Run the build again after changing content, styles or assets. Cloudflare serves the production site's custom headers and error page. The Python preview serves the HTML, CSS, scripts and assets.
 
+## Add projects from the private Work editor
+
+Open [Work admin](https://rahmanicfolio.pages.dev/admin/) and sign in. Pick **Design project** or **Video**, enter a title and category, add a public link, choose a cover, and select **Publish to Work**. The editor resizes covers and puts the new project in the matching gallery immediately. Recently added projects also appear on Work.
+
+For a design project, use an HTTPS link such as a Behance project. For a video, use a public or unlisted YouTube link, or a Google Drive file shared with **Anyone with the link**. Covers can be JPEG, PNG, or WebP.
+
+The one-time setup is in the Cloudflare Pages **Production** settings. Keep the D1 binding named `WORK_DB` pointed to the `rahmanicfolio-work` database. Under **Variables and secrets**, add `ADMIN_PASSWORD` as an encrypted **Secret** with a password of at least 16 characters. Redeploy the site after saving it. Keep the password in a password manager. To change it later, replace the secret and redeploy.
+
 ## Update the live site
 
 The portfolio is live at [rahmanicfolio.pages.dev](https://rahmanicfolio.pages.dev/). Its source lives in [rahmxn01/My-Portfolio](https://github.com/rahmxn01/My-Portfolio/).
