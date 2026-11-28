@@ -249,17 +249,26 @@ const pages = [
 ];
 
 const projectSummaries = new Map(site.spotlight.map(project => [projectPath(project.type,project.id), project.summary]));
+const catalog = [];
 for (const [type, entries] of [['design',ordered(featuredDesign,work.design)], ['film',ordered(featuredFilm,work.films)]]) {
   entries.forEach((entry,index) => {
     const path = projectPath(type,entry.id);
     const neighbors = [entries[index + 1], entries[index - 1], entries[0]].filter(item => item && item !== entry);
-    pages.push([path,entry.title,projectDescription(entry,type),projectContent(entry,type,projectSummaries.get(path),[...new Set(neighbors)].slice(0,2)),
+    const related = [...new Set(neighbors)].slice(0,2);
+    const summary = projectSummaries.get(path) || '';
+    catalog.push({...entry,type,summary,related:related.map(item => item.id)});
+    pages.push([path,entry.title,projectDescription(entry,type),projectContent(entry,type,summary,related),
       entry.image ? {shareImage:'/assets/' + entry.image} : {}]);
   });
 }
 
 await rm(output, {recursive:true,force:true});
 await cp(new URL('./public/', import.meta.url), output, {recursive:true});
+const worker = new URL('_worker.js',output);
+const source = await readFile(worker,'utf8');
+const catalogLine = 'const originalProjects = []; // Filled by build.mjs.';
+if (!source.includes(catalogLine)) throw new Error('The Work editor catalog could not be built.');
+await writeFile(worker,source.replace(catalogLine,() => 'const originalProjects = ' + JSON.stringify(catalog) + ';'));
 const projectShell = ['/work/project-shell/','Project unavailable','This project could not be found.',pageIntro('Work','Project unavailable.','Browse the portfolio to see more work.',pill('/work/','Back to Work','primary')),{notFound:true}];
 for (const [route,title,description,content,options] of [...pages,projectShell]) {
   const file = new URL('.' + route + (route.endsWith('/') ? 'index.html' : ''), output);
