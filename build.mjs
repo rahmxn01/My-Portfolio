@@ -131,7 +131,7 @@ const professionalDetails = experience.length || education.length
 
 const reelMedia = 'href="/assets/hero.mp4" data-media="reel" data-title="Cinematography reel" data-image="/assets/hero.webp" data-video="/assets/hero.mp4"';
 const reel = `<a class="reel-tile glass" data-tilt="reel" ${reelMedia}>
-  <img src="/assets/hero.webp" srcset="/assets/hero-small.webp 800w, /assets/hero.webp 1600w" sizes="(max-width: 44rem) 92vw, 52rem" alt="" loading="lazy" decoding="async" width="1600" height="680">
+  <img src="/assets/hero.webp" srcset="/assets/hero-small.webp 800w, /assets/hero.webp 1600w" sizes="(max-width: 44rem) 92vw, (max-width: 116rem) 90vw, 108rem" alt="" loading="lazy" decoding="async" width="1600" height="680">
   <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>Play cinematography reel</span></span>
 </a>`;
 
@@ -141,21 +141,20 @@ const spotlight = `<section class="shell featured-section" id="selected-work" da
     ${site.spotlight.map(({type,id,summary}, index) => {
       const entries = type === 'design' ? work.design : work.films;
       const entry = entries.find(project => project.id === id);
-      const sizes = index === 0 ? '(max-width: 44rem) 92vw, (max-width: 82rem) 55vw, 45rem' : '(max-width: 44rem) 34vw, 14rem';
+      const sizes = index === 0 ? '(max-width: 44rem) 92vw, (max-width: 116rem) 50vw, 60rem' : '(max-width: 44rem) 34vw, (max-width: 116rem) 17vw, 20rem';
       return entry ? card(entry, type, summary, sizes) : '';
     }).join('')}
   </div>
 </section>`;
 
-const home = `<section class="about-hero shell glass" aria-labelledby="hero-heading">
+const home = `<section class="about-hero" aria-labelledby="hero-heading">
   <div class="hero-copy">${tag('Shaquib Rahman · Independent creative')}<h1 id="hero-heading"><span>I design identities.</span> <span>I craft stories.</span> <span>I make things move.</span></h1>
     <p class="intro-copy">I’m a graphic designer, video editor and cinematographer based in New Delhi.</p>
-    <div class="action-row">${pill('/work/','Explore my work','primary')}<a class="pill" ${reelMedia}>Play showreel</a></div>
+    <div class="action-row">${pill('#selected-work','Explore my work','primary')}<a class="pill hero-reel" ${reelMedia}><span class="play" aria-hidden="true"></span>Play showreel</a></div>
   </div>
   <div class="portrait-stage">
-    <div class="portrait-halo">${orbit}</div>
     <figure class="portrait-shell glass" data-tilt="portrait">
-      <div class="portrait-image"><img src="/assets/portrait.webp" srcset="/assets/portrait-small.webp 560w, /assets/portrait.webp 1100w" sizes="(max-width: 44rem) min(85vw, 26rem), (max-width: 70rem) 40vw, 31.25rem" alt="Shaquib Rahman against a red backdrop" width="1100" height="1377" fetchpriority="high"></div>
+      <div class="portrait-image"><img src="/assets/portrait.webp" srcset="/assets/portrait-small.webp 560w, /assets/portrait.webp 1100w" sizes="(max-width: 44rem) 100vw, 48vw" alt="Shaquib Rahman against a red backdrop" width="1100" height="1377" fetchpriority="high"></div>
       <figcaption class="portrait-label glass"><span class="portrait-location" aria-hidden="true"></span>${esc(site.location)}</figcaption>
     </figure>
   </div>
@@ -165,10 +164,10 @@ const home = `<section class="about-hero shell glass" aria-labelledby="hero-head
   <a href="/work/film/"><span class="discipline-mark motion-mark" aria-hidden="true"></span>Video &amp; motion</a>
   <a href="/services/#cinematography"><span class="discipline-mark cinema-mark" aria-hidden="true"></span>Cinematography</a>
 </div>
+${spotlight}
+<section class="shell home-reel" data-reveal><div class="section-head"><div>${tag('In motion')}<h2>See the work in motion.</h2><p>Selected scenes from my cinematography and editing portfolio.</p></div>${pill('/work/film/','Browse video work')}</div>${reel}</section>
 ${bio}
 ${professionalDetails}
-${spotlight}
-<section class="shell home-reel" data-reveal><div class="reel-copy">${tag('In motion')}<h2>See the work<br>in motion.</h2><p>Selected scenes from my cinematography and editing portfolio.</p>${pill('/work/film/','Browse video work')}</div>${reel}</section>
 ${contactStrip}`;
 
 const workIndex = `${pageIntro('Portfolio','Selected work.','Graphic design, video editing, motion graphics and cinematography.', '<div class="action-row">' + pill('#design','Graphic design','primary') + pill('#motion','Video & motion') + '</div>')}
@@ -249,26 +248,17 @@ const pages = [
 ];
 
 const projectSummaries = new Map(site.spotlight.map(project => [projectPath(project.type,project.id), project.summary]));
-const catalog = [];
 for (const [type, entries] of [['design',ordered(featuredDesign,work.design)], ['film',ordered(featuredFilm,work.films)]]) {
   entries.forEach((entry,index) => {
     const path = projectPath(type,entry.id);
     const neighbors = [entries[index + 1], entries[index - 1], entries[0]].filter(item => item && item !== entry);
-    const related = [...new Set(neighbors)].slice(0,2);
-    const summary = projectSummaries.get(path) || '';
-    catalog.push({...entry,type,summary,related:related.map(item => item.id)});
-    pages.push([path,entry.title,projectDescription(entry,type),projectContent(entry,type,summary,related),
+    pages.push([path,entry.title,projectDescription(entry,type),projectContent(entry,type,projectSummaries.get(path),[...new Set(neighbors)].slice(0,2)),
       entry.image ? {shareImage:'/assets/' + entry.image} : {}]);
   });
 }
 
 await rm(output, {recursive:true,force:true});
 await cp(new URL('./public/', import.meta.url), output, {recursive:true});
-const worker = new URL('_worker.js',output);
-const source = await readFile(worker,'utf8');
-const catalogLine = 'const originalProjects = []; // Filled by build.mjs.';
-if (!source.includes(catalogLine)) throw new Error('The Work editor catalog could not be built.');
-await writeFile(worker,source.replace(catalogLine,() => 'const originalProjects = ' + JSON.stringify(catalog) + ';'));
 const projectShell = ['/work/project-shell/','Project unavailable','This project could not be found.',pageIntro('Work','Project unavailable.','Browse the portfolio to see more work.',pill('/work/','Back to Work','primary')),{notFound:true}];
 for (const [route,title,description,content,options] of [...pages,projectShell]) {
   const file = new URL('.' + route + (route.endsWith('/') ? 'index.html' : ''), output);
