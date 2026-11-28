@@ -18,14 +18,13 @@ const menu = document.querySelector('.mobile-menu');
 const nav = document.querySelector('.primary-nav');
 const mobile = matchMedia('(max-width: 44rem)');
 function setMenu(open) {
-  nav.hidden = mobile.matches && !open;
-  menu.setAttribute('aria-expanded', String(mobile.matches && open));
-  menu.textContent = mobile.matches && open ? 'Close' : 'Menu';
+  nav.toggleAttribute('data-open', open);
+  menu.setAttribute('aria-expanded', String(open));
+  menu.textContent = open ? 'Close' : 'Menu';
 }
 menu.hidden = false;
-setMenu(false);
 mobile.addEventListener('change', () => setMenu(false));
-menu.addEventListener('click', () => setMenu(nav.hidden));
+menu.addEventListener('click', () => setMenu(!nav.hasAttribute('data-open')));
 nav.addEventListener('click', (event) => {
   if (mobile.matches && event.target.closest('a')) setMenu(false);
 });
@@ -40,9 +39,10 @@ const catalogTools = document.querySelector('.catalog-tools');
 if (catalogTools) {
   const filters = catalogTools.querySelector('.filter-list');
   const knownCategories = new Set([...filters.querySelectorAll('button')].map(button => button.dataset.filter));
-  const cards = [...document.querySelectorAll('.work-card')];
-  for (const card of cards) {
-    const category = card.dataset.category;
+  const cards = [...document.querySelectorAll('.work-card')].map(element => ({
+    element, category: element.dataset.category, text: element.dataset.search.toLowerCase(),
+  }));
+  for (const {category} of cards) {
     if (knownCategories.has(category)) continue;
     const button = document.createElement('button');
     button.type = 'button';
@@ -52,35 +52,43 @@ if (catalogTools) {
     filters.append(button);
     knownCategories.add(category);
   }
-  const buttons = [...filters.querySelectorAll('button')];
+  let activeFilter = filters.querySelector('[aria-pressed="true"]');
   const search = catalogTools.querySelector('input');
   const status = document.querySelector('[data-filter-status]');
   const empty = document.querySelector('.empty-projects');
-  let category = '';
+  let searchFrame = 0;
   function updateProjects() {
-    const terms = search.value.trim().toLocaleLowerCase().split(/\s+/);
+    cancelAnimationFrame(searchFrame);
+    searchFrame = 0;
+    const category = activeFilter.dataset.filter;
+    const terms = search.value.trim().toLowerCase().split(/\s+/);
     let visible = 0;
     for (const card of cards) {
-      const text = card.dataset.search.toLocaleLowerCase();
-      card.hidden = Boolean(category && card.dataset.category !== category) || !terms.every(term => text.includes(term));
-      if (!card.hidden) visible++;
+      const hidden = Boolean(category && card.category !== category) || !terms.every(term => card.text.includes(term));
+      if (card.element.hidden !== hidden) card.element.hidden = hidden;
+      if (!hidden) visible++;
     }
-    buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === category)));
-    status.textContent = visible === 1 ? '1 project' : visible + ' projects';
+    const count = visible === 1 ? '1 project' : visible + ' projects';
+    if (status.textContent !== count) status.textContent = count;
     empty.hidden = visible !== 0;
+  }
+  function selectFilter(button) {
+    activeFilter.setAttribute('aria-pressed', 'false');
+    activeFilter = button;
+    activeFilter.setAttribute('aria-pressed', 'true');
+    updateProjects();
   }
   catalogTools.hidden = false;
   filters.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-filter]');
-    if (!button) return;
-    category = button.dataset.filter;
-    updateProjects();
+    if (button && button !== activeFilter) selectFilter(button);
   });
-  search.addEventListener('input', updateProjects);
+  search.addEventListener('input', () => {
+    if (!searchFrame) searchFrame = requestAnimationFrame(updateProjects);
+  });
   empty.querySelector('button').addEventListener('click', () => {
-    category = '';
     search.value = '';
-    updateProjects();
+    selectFilter(filters.querySelector('[data-filter=""]'));
     search.focus();
   });
   updateProjects();
@@ -111,7 +119,7 @@ function showMedia(link) {
     player.controls = true;
     player.playsInline = true;
     player.preload = 'metadata';
-    player.poster = image;
+    player.poster = link.querySelector('img')?.currentSrc || image;
     player.src = video;
     dialogBody.append(player);
     return;
@@ -119,12 +127,17 @@ function showMedia(link) {
 
   if (media === 'film') {
     const player = document.createElement('iframe');
+    const loading = document.createElement('p');
+    loading.className = 'media-loading';
+    loading.setAttribute('role', 'status');
+    loading.textContent = 'Loading video…';
+    player.addEventListener('load', () => loading.remove(), {once:true});
     player.src = frame;
     player.title = title;
     player.allow = 'fullscreen';
     player.allowFullscreen = true;
     player.referrerPolicy = 'strict-origin-when-cross-origin';
-    dialogBody.append(player);
+    dialogBody.append(player, loading);
   } else {
     const picture = document.createElement('img');
     picture.src = image;
@@ -193,9 +206,12 @@ dialog.addEventListener('keydown', (event) => {
   if (restoreSource) dialogFooter.querySelector('a')?.focus();
 });
 dialog.addEventListener('close', () => {
+  if (dialog.open) return;
   dialogBody.replaceChildren();
   dialogFooter.replaceChildren();
-  opener?.focus();
+  opener?.focus({preventScroll:true});
+  opener = undefined;
+  activeMedia = undefined;
 });
 
 const form = document.querySelector('.inquiry-form');
@@ -228,17 +244,20 @@ if (form) {
   }
 }
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-if ('IntersectionObserver' in window && !reduced.matches) {
+const motionAllowed = matchMedia('(prefers-reduced-motion: no-preference)');
+if ('IntersectionObserver' in window && motionAllowed.matches) {
   const observer = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      entry.target.classList.add('is-visible');
-      observer.unobserve(entry.target);
+      const element = entry.target;
+      if (element.classList.contains('orbit')) {
+        element.classList.toggle('orbit-live', entry.isIntersecting);
+      } else if (entry.isIntersecting) {
+        element.classList.add('is-visible');
+        observer.unobserve(element);
+      }
     });
-  }, {threshold: .09});
-  root.classList.add('motion-ready');
-  document.querySelectorAll('[data-reveal]').forEach(element => observer.observe(element));
+  }, {threshold: .05});
+  document.querySelectorAll('[data-reveal], .orbit').forEach(element => observer.observe(element));
 }
 
 const tiltAllowed = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
@@ -248,56 +267,57 @@ const tiltProfiles = {
   career: {angle: 3, shift: 0, lift: 2},
   reel: {angle: 6, shift: 0, lift: 3},
 };
-const tiltVariables = ['--tilt-x','--tilt-y','--tilt-lift','--shift-x','--shift-y','--light-x','--light-y'];
-const tiltResets = [];
+const tiltVariables = ['--tilt-x','--tilt-y','--tilt-lift','--shift-x','--shift-y'];
 const clamp = (value) => Math.min(1, Math.max(-1, value));
-
-for (const element of document.querySelectorAll('[data-tilt]')) {
-  const profile = tiltProfiles[element.dataset.tilt] ?? tiltProfiles.card;
-  let bounds;
-  let pointer;
-  let frame = 0;
-
-  function reset() {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    bounds = undefined;
-    pointer = undefined;
-    element.classList.remove('tilt-active');
-    for (const property of tiltVariables) element.style.removeProperty(property);
-  }
-
-  function applyTilt() {
-    frame = 0;
-    bounds ||= element.getBoundingClientRect();
-    const x = clamp(2 * (pointer.clientX - bounds.left) / bounds.width - 1);
-    const y = clamp(2 * (pointer.clientY - bounds.top) / bounds.height - 1);
-    const styles = [
-      (-y * profile.angle).toFixed(2) + 'deg',
-      (x * profile.angle).toFixed(2) + 'deg',
-      -profile.lift + 'px',
-      (-x * profile.shift).toFixed(2) + 'px',
-      (-y * profile.shift).toFixed(2) + 'px',
-      ((x + 1) * 50).toFixed(1) + '%',
-      ((y + 1) * 50).toFixed(1) + '%',
-    ];
-    element.classList.add('tilt-active');
-    tiltVariables.forEach((property, index) => element.style.setProperty(property, styles[index]));
-  }
-
-  element.addEventListener('pointermove', (event) => {
-    if (!tiltAllowed.matches || event.pointerType === 'touch') return;
-    pointer = event;
-    if (!frame) frame = requestAnimationFrame(applyTilt);
-  }, {passive:true});
-  element.addEventListener('pointerleave', reset);
-  element.addEventListener('pointercancel', reset);
-  tiltResets.push(reset);
-}
+let tilted;
+let bounds;
+let pointer;
+let tiltFrame = 0;
 
 function resetTilt() {
-  tiltResets.forEach(reset => reset());
+  if (!tilted) return;
+  cancelAnimationFrame(tiltFrame);
+  tiltFrame = 0;
+  tilted.classList.remove('tilt-active');
+  for (const property of tiltVariables) tilted.style.removeProperty(property);
+  tilted = bounds = pointer = undefined;
 }
+
+function applyTilt() {
+  tiltFrame = 0;
+  bounds ??= (tilted.closest('.work-card, .portrait-stage') || tilted).getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return resetTilt();
+  const {angle, shift, lift} = tiltProfiles[tilted.dataset.tilt] ?? tiltProfiles.card;
+  const x = clamp(2 * (pointer.clientX - bounds.left) / bounds.width - 1);
+  const y = clamp(2 * (pointer.clientY - bounds.top) / bounds.height - 1);
+  const styles = [
+    (-y * angle).toFixed(2) + 'deg',
+    (x * angle).toFixed(2) + 'deg',
+    -lift + 'px',
+    (-x * shift).toFixed(2) + 'px',
+    (-y * shift).toFixed(2) + 'px',
+  ];
+  tilted.classList.add('tilt-active');
+  tiltVariables.forEach((property, index) => {
+    if (tilted.style.getPropertyValue(property) !== styles[index]) tilted.style.setProperty(property, styles[index]);
+  });
+}
+
+document.addEventListener('pointermove', (event) => {
+  if (!tiltAllowed.matches || event.pointerType === 'touch') return;
+  const target = event.target.closest('[data-tilt]');
+  if (target !== tilted) resetTilt();
+  if (!target) return;
+  tilted = target;
+  pointer = event;
+  if (!tiltFrame) tiltFrame = requestAnimationFrame(applyTilt);
+}, {passive:true});
+document.addEventListener('pointerout', (event) => {
+  if (tilted && !tilted.contains(event.relatedTarget)) resetTilt();
+});
+document.addEventListener('pointercancel', resetTilt);
 tiltAllowed.addEventListener('change', resetTilt);
+window.addEventListener('scroll', resetTilt, {passive:true});
 window.addEventListener('resize', resetTilt);
+window.addEventListener('blur', resetTilt);
 window.addEventListener('pagehide', resetTilt);

@@ -1,3 +1,4 @@
+document.documentElement.classList.add('has-js');
 try {
   const theme = localStorage.getItem('rahman-theme');
   if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;

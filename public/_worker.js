@@ -1,12 +1,15 @@
 export const esc = (value) => String(value).replace(/[&<>"']/g, (char) =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
-export function card(entry, type, summary = '') {
+export function card(entry, type, summary = '', sizes = '(max-width: 44rem) 44vw, (max-width: 82rem) 30vw, 25rem') {
   const image = entry.imageUrl || (entry.image ? '/assets/' + entry.image : '');
+  const responsive = entry.thumbnail && entry.imageWidth
+    ? ' srcset="/assets/' + esc(entry.thumbnail) + ' 420w, ' + esc(image) + ' ' + esc(entry.imageWidth) + 'w" sizes="' + esc(sizes) + '"'
+    : '';
   const frame = entry.embedUrl || 'https://drive.google.com/file/d/' + encodeURIComponent(entry.id) + '/preview';
   return `<article class="work-card" data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
     <a class="card-link glass" data-tilt="card" href="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="' + esc(frame) + '"' : ''}>
-      <div class="card-art">${image ? '<img src="' + esc(image) + '" alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : ''}</div>
+      <div class="card-art">${image ? '<img src="' + esc(image) + '"' + responsive + ' alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : ''}</div>
       <div class="card-text"><div><p>${esc(entry.category)}</p><h3>${esc(entry.title)}</h3>${summary ? '<p class="card-summary">' + esc(summary) + '</p>' : ''}</div><span class="card-action" aria-hidden="true">${type === 'film' ? '▶' : '+'}</span></div>
     </a></article>`;
 }
@@ -90,8 +93,9 @@ function sessionCookie(value, age) {
 }
 
 function cookieValue(request) {
-  return request.headers.get('Cookie')?.split(';').find(part =>
+  const token = request.headers.get('Cookie')?.split(';').find(part =>
     part.trim().startsWith(cookieName + '='))?.trim().slice(cookieName.length + 1);
+  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
 async function sessionFingerprint(key, origin, token) {
@@ -110,9 +114,7 @@ async function issueCookie(db, key, origin) {
   return sessionCookie(token, sessionSeconds);
 }
 
-async function getSession(request, db, key, origin) {
-  const token = cookieValue(request);
-  if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+async function getSession(token, db, key, origin) {
   const fingerprint = await sessionFingerprint(key, origin, token);
   return db.prepare('SELECT token FROM admin_sessions WHERE token = ? AND expires > ?')
     .bind(fingerprint,Math.floor(Date.now() / 1000)).first();
@@ -236,12 +238,49 @@ async function coverImage(request, db, id) {
   }});
 }
 
+async function reelVideo(request, assets) {
+  const asset = await assets.fetch(request);
+  if (asset.status !== 200) return asset;
+  const headers = new Headers(asset.headers);
+  headers.set('Accept-Ranges', 'bytes');
+  const range = request.method === 'GET' && request.headers.get('Range')?.match(/^bytes=(\d*)-(\d*)$/i);
+  const validator = request.headers.get('If-Range');
+  const changed = validator && (validator.startsWith('W/') ||
+    (validator !== headers.get('ETag') && validator !== headers.get('Last-Modified')));
+  if (!range || changed) return new Response(asset.body, {headers});
+
+  // Pages serves the full MP4 for a range request, so slice this small, local asset.
+  const bytes = await asset.arrayBuffer();
+  const size = bytes.byteLength;
+  const [, begin, end] = range;
+  const first = begin ? Number(begin) : Math.max(0, size - Number(end));
+  const last = begin && end ? Math.min(Number(end), size - 1) : size - 1;
+  headers.delete('Content-Encoding');
+  if (first >= size || last < first) {
+    headers.set('Content-Range', 'bytes */' + size);
+    headers.set('Content-Length', '0');
+    return new Response(null, {status:416, headers});
+  }
+  headers.set('Content-Range', `bytes ${first}-${last}/${size}`);
+  headers.set('Content-Length', String(last - first + 1));
+  return new Response(bytes.slice(first, last + 1), {status:206, headers});
+}
+
 async function workPage(request, env, types) {
   if (!env.WORK_DB) return env.ASSETS.fetch(request);
   const headers = new Headers(request.headers);
   headers.delete('If-None-Match');
   headers.delete('If-Modified-Since');
-  const asset = await env.ASSETS.fetch(new Request(request,{headers}));
+  const responsePromise = env.ASSETS.fetch(new Request(request,{headers}));
+  const groupsPromise = request.method === 'HEAD' ? null : env.WORK_DB.batch(types.map(type => {
+    const query = `SELECT id,title,category,url,embed_url FROM portfolio_work WHERE type = ?
+      ORDER BY created_at DESC, id DESC${types.length > 1 ? ' LIMIT 3' : ''}`;
+    return env.WORK_DB.prepare(query).bind(type);
+  })).catch(error => {
+    console.error('Work gallery database read failed:', error.message);
+    return [];
+  });
+  const asset = await responsePromise;
   if (!asset.ok || !asset.headers.get('Content-Type')?.includes('text/html')) return asset;
   const fresh = new Headers(asset.headers);
   fresh.set('Cache-Control','no-store');
@@ -249,25 +288,18 @@ async function workPage(request, env, types) {
   fresh.delete('Content-Length');
   fresh.delete('Last-Modified');
   const response = new Response(asset.body,{status:asset.status,headers:fresh});
-  if (request.method === 'HEAD') return response;
-  try {
-    const groups = await Promise.all(types.map(type => {
-      const query = `SELECT id,title,category,url,embed_url FROM portfolio_work WHERE type = ?
-        ORDER BY created_at DESC, id DESC${types.length > 1 ? ' LIMIT 3' : ''}`;
-      return env.WORK_DB.prepare(query).bind(type).all();
-    }));
-    const rewriter = new HTMLRewriter();
-    types.forEach((type,index) => {
-      const cards = groups[index].results.map(entry => card({
+  if (!groupsPromise) return response;
+  const rewriter = new HTMLRewriter();
+  types.forEach((type,index) => {
+    rewriter.on('div[data-managed-work="' + type + '"]', {async element(element) {
+      const groups = await groupsPromise;
+      const cards = groups[index]?.results.map(entry => card({
         ...entry, embedUrl:entry.embed_url, imageUrl:'/api/work/covers/' + entry.id + '.webp',
       },type)).join('');
-      if (cards) rewriter.on('div[data-managed-work="' + type + '"]',{element(el) { el.prepend(cards,{html:true}); }});
-    });
-    return rewriter.transform(response);
-  } catch (error) {
-    console.error('Work gallery database read failed:', error.message);
-    return response;
-  }
+      if (cards) element.prepend(cards,{html:true});
+    }});
+  });
+  return rewriter.transform(response);
 }
 
 const loginForm = `<h1>Work admin</h1>
@@ -318,13 +350,18 @@ async function handleAdmin(request, env, url, route) {
   if (!env.WORK_DB) {
     return home ? adminPage('<h1>Work storage unavailable</h1><p>Connect the Work database in Cloudflare to continue.</p>',503) : error('Work storage unavailable.',503);
   }
-  await ensureSchema(env.WORK_DB);
   if (!validPassword(env.ADMIN_PASSWORD)) {
     return home ? adminPage('<h1>Admin setup required</h1><p>Set the admin password in Cloudflare to enable sign-in.</p>',503) : error('Admin setup required.',503);
   }
-  const key = await signingKey(env.ADMIN_PASSWORD);
-  if (route === '/admin/api/login') return login(request,env,key,url.origin);
-  const session = await getSession(request,env.WORK_DB,key,url.origin);
+  const token = cookieValue(request);
+  const signingIn = route === '/admin/api/login';
+  let session;
+  if (signingIn || token) {
+    await ensureSchema(env.WORK_DB);
+    const key = await signingKey(env.ADMIN_PASSWORD);
+    if (signingIn) return login(request,env,key,url.origin);
+    session = await getSession(token,env.WORK_DB,key,url.origin);
+  }
   if (route === '/admin/api/logout') {
     if (session) await env.WORK_DB.prepare('DELETE FROM admin_sessions WHERE token = ?').bind(session.token).run();
     return json({ok:true},200,{'Set-Cookie':sessionCookie('',0)});
@@ -340,6 +377,7 @@ export default {
     const route = url.pathname.replace(/\/$/,'');
     try {
       if (route === '/admin' || route.startsWith('/admin/api/')) return await handleAdmin(request,env,url,route);
+      if (url.pathname === '/assets/hero.mp4' && ['GET','HEAD'].includes(request.method)) return await reelVideo(request, env.ASSETS);
       const cover = url.pathname.match(/^\/api\/work\/covers\/([a-f0-9-]{36})\.webp$/);
       if (cover && ['GET','HEAD'].includes(request.method)) return await coverImage(request,env.WORK_DB,cover[1]);
       const types = workRoutes.get(route);

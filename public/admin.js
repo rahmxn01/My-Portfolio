@@ -33,6 +33,7 @@ function handleSubmit(form, onSubmit) {
 
 if (login) {
   handleSubmit(login, async fields => {
+    setStatus('Signing in…');
     await post('/admin/api/login', {password:fields.get('password')});
     location.reload();
   });
