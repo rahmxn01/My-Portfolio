@@ -29,6 +29,12 @@ Open [the local preview](http://127.0.0.1:8769/). Run the build again after chan
 
 ## Manage projects from the private Work editor
 
+### Customize public pages
+
+Sign in at [Work admin](https://rahmanicfolio.pages.dev/admin/) and open **Customize site**. You can update the portrait, showreel cover, browser tab icon, and link preview image. A public or unlisted YouTube link or a shared Google Drive link can replace the showreel. Use **Featured work** to choose and order the homepage showcase and featured projects on the Work page.
+
+The same editor controls the navigation, homepage copy, biography, experience, education, services, process, contact links, and search descriptions. **Publish site updates** saves the changes and replacement images in the existing Cloudflare database. Use **Projects** to edit individual covers, video links, and case studies. The source's content files provide the defaults until site settings are saved.
+
 Open [Work admin](https://rahmanicfolio.pages.dev/admin/) and sign in. Pick **Design project** or **Video**, enter a title and category, add a public link, choose a cover, and select **Publish to Work**. The editor resizes covers and puts the new project in the matching gallery immediately. Recently added projects also appear on Work.
 
 For a design project, use an HTTPS link such as a Behance project. For a video, use a public or unlisted YouTube link, or a Google Drive file shared with **Anyone with the link**. Covers can be JPEG, PNG, or WebP.
