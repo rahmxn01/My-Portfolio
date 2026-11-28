@@ -3,7 +3,9 @@ const themeToggle = document.querySelector('.theme-toggle');
 const themeColor = document.querySelector('meta[name="theme-color"]');
 function syncTheme() {
   const light = root.dataset.theme === 'light';
-  themeToggle.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
+  const label = light ? 'Switch to dark mode' : 'Switch to light mode';
+  themeToggle.setAttribute('aria-label', label);
+  themeToggle.title = label;
   themeColor.content = light ? '#f7eff9' : '#170b10';
 }
 themeToggle.hidden = false;
@@ -28,6 +30,12 @@ menu.addEventListener('click', () => setMenu(!nav.hasAttribute('data-open')));
 nav.addEventListener('click', (event) => {
   if (mobile.matches && event.target.closest('a')) setMenu(false);
 });
+const sentinel = document.querySelector('.scroll-sentinel');
+if (sentinel && 'IntersectionObserver' in window) {
+  new IntersectionObserver(([entry]) => {
+    root.toggleAttribute('data-scrolled', !entry.isIntersecting);
+  }).observe(sentinel);
+}
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
     setMenu(false);
@@ -99,18 +107,20 @@ const dialogTitle = dialog.querySelector('h2');
 const dialogBody = dialog.querySelector('.dialog-body');
 const dialogFooter = dialog.querySelector('.dialog-footer');
 const closeDialog = dialog.querySelector('.close-dialog');
+const expand = dialog.querySelector('.media-expand');
 let opener;
 let activeMedia;
 
 function relatedDesigns(link) {
-  const grid = link.closest('.work-grid, .spotlight-grid');
+  const grid = link.closest('.work-grid, .spotlight-grid, .project-related-grid');
   return grid ? [...grid.querySelectorAll('.work-card:not([hidden]) a[data-media="design"][data-image]:not([data-image=""])')] : [];
 }
 
 function showMedia(link) {
   activeMedia = link;
-  const {media, image, title, frame, video} = link.dataset;
+  const {media, image, title, frame, video, project, source: original} = link.dataset;
   dialogTitle.textContent = title;
+  expand.hidden = false;
   dialogBody.replaceChildren();
   dialogFooter.replaceChildren();
 
@@ -147,14 +157,21 @@ function showMedia(link) {
 
   const source = document.createElement('a');
   source.className = 'subtle-link';
-  source.href = link.href;
+  source.href = original || link.href;
   source.target = '_blank';
   source.rel = 'noopener';
-  const sourceHost = new URL(link.href).hostname.replace(/^www\./,'');
+  const sourceHost = new URL(source.href).hostname.replace(/^www\./,'');
   source.textContent = media === 'design'
     ? (sourceHost === 'behance.net' ? 'View full project on Behance' : 'View full project')
     : (sourceHost === 'drive.google.com' ? 'Open video on Drive' : 'Open video on YouTube');
   dialogFooter.append(source);
+  if (project) {
+    const details = document.createElement('a');
+    details.className = 'pill project-details';
+    details.href = project;
+    details.textContent = 'Project details';
+    dialogFooter.prepend(details);
+  }
 
   const related = relatedDesigns(link);
   if (related.length < 2) return;
@@ -195,20 +212,25 @@ document.addEventListener('click', (event) => {
   dialogBody.querySelector('video')?.play().catch(() => {});
 });
 dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+expand.addEventListener('click', () => {
+  expand.setAttribute('aria-pressed', String(dialog.classList.toggle('is-expanded')));
+});
 dialog.addEventListener('keydown', (event) => {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
   if (activeMedia?.dataset.media !== 'design') return;
   const restoreFocus = document.activeElement?.dataset.direction;
-  const restoreSource = document.activeElement?.matches('.dialog-footer a');
+  const restoreSource = document.activeElement?.closest('.dialog-footer a')?.className;
   event.preventDefault();
   browseDesigns(event.key === 'ArrowLeft' ? -1 : 1);
   if (restoreFocus) dialogFooter.querySelector('[data-direction="' + restoreFocus + '"]')?.focus();
-  if (restoreSource) dialogFooter.querySelector('a')?.focus();
+  if (restoreSource) [...dialogFooter.querySelectorAll('a')].find(link => link.className === restoreSource)?.focus();
 });
 dialog.addEventListener('close', () => {
   if (dialog.open) return;
   dialogBody.replaceChildren();
   dialogFooter.replaceChildren();
+  dialog.classList.remove('is-expanded');
+  expand.setAttribute('aria-pressed','false');
   opener?.focus({preventScroll:true});
   opener = undefined;
   activeMedia = undefined;
@@ -228,6 +250,13 @@ if (form) {
     const brief = data.get('brief').trim();
     const subject = service ? 'Project inquiry · ' + service : 'Project inquiry';
     const body = 'Hi Rahman,\n\n' + brief;
+    if (event.submitter?.value === 'whatsapp') {
+      const destination = new URL(form.dataset.whatsapp);
+      destination.searchParams.set('text', 'Hi Rahman,\n\n' + subject + (brief ? '\n\n' + brief : ''));
+      window.open(destination, '_blank', 'noopener');
+      status.textContent = 'Review and send your message in WhatsApp.';
+      return;
+    }
     status.textContent = 'If your email app doesn’t open, use the email address below the form.';
     location.href = 'mailto:' + form.dataset.email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
   });

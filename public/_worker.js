@@ -1,17 +1,55 @@
 export const esc = (value) => String(value).replace(/[&<>"']/g, (char) =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
+export const projectPath = (type, id) => `/work/${type}/${encodeURIComponent(id)}/`;
+const coverPath = id => '/api/work/covers/' + id + '.webp';
+const imagePath = entry => entry.imageUrl || (entry.image ? '/assets/' + entry.image : '');
+const videoFrame = entry => entry.embedUrl || 'https://drive.google.com/file/d/' + encodeURIComponent(entry.id) + '/preview';
+
 export function card(entry, type, summary = '', sizes = '(max-width: 44rem) 44vw, (max-width: 82rem) 30vw, 25rem') {
-  const image = entry.imageUrl || (entry.image ? '/assets/' + entry.image : '');
+  const image = imagePath(entry);
   const responsive = entry.thumbnail && entry.imageWidth
     ? ' srcset="/assets/' + esc(entry.thumbnail) + ' 420w, ' + esc(image) + ' ' + esc(entry.imageWidth) + 'w" sizes="' + esc(sizes) + '"'
     : '';
-  const frame = entry.embedUrl || 'https://drive.google.com/file/d/' + encodeURIComponent(entry.id) + '/preview';
+  const details = projectPath(type, entry.id);
   return `<article class="work-card" data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
-    <a class="card-link glass" data-tilt="card" href="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="' + esc(frame) + '"' : ''}>
-      <div class="card-art">${image ? '<img src="' + esc(image) + '"' + responsive + ' alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : ''}</div>
-      <div class="card-text"><div><p>${esc(entry.category)}</p><h3>${esc(entry.title)}</h3>${summary ? '<p class="card-summary">' + esc(summary) + '</p>' : ''}</div><span class="card-action" aria-hidden="true">${type === 'film' ? '▶' : '+'}</span></div>
-    </a></article>`;
+    <div class="card-link glass" data-tilt="card">
+      <a class="card-art" href="${details}" aria-label="Preview ${esc(entry.title)}" data-project="${details}" data-source="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="' + esc(videoFrame(entry)) + '"' : ''}>
+        ${image ? '<img src="' + esc(image) + '"' + responsive + ' alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : '<span class="card-preview" aria-hidden="true">+</span>'}
+      </a>
+      <div class="card-text"><div><p class="card-category">${esc(entry.category)}</p><h3><a href="${details}">${esc(entry.title)}</a></h3>${summary ? '<p class="card-summary">' + esc(summary) + '</p>' : ''}</div></div>
+    </div></article>`;
+}
+
+export function projectDescription(entry, type) {
+  return `${entry.title}, ${entry.category.toLowerCase()} in Shaquib Rahman’s ${type === 'film' ? 'video and motion' : 'graphic design'} portfolio.`;
+}
+
+export function projectContent(entry, type, summary = '', neighbors = []) {
+  const film = type === 'film';
+  const archive = film ? 'Video & motion' : 'Graphic design';
+  const image = imagePath(entry);
+  const title = esc(entry.title);
+  const source = esc(entry.url);
+  const sourceHost = new URL(entry.url).hostname.replace(/^www\./,'');
+  const sourceLabel = film ? (sourceHost === 'drive.google.com' ? 'Open on Google Drive' : 'Open on YouTube')
+    : (sourceHost === 'behance.net' ? 'View full case study on Behance' : 'View original project');
+  const previewText = film ? 'Watch video' : 'Enlarge artwork';
+  const preview = film || image ? `<a class="pill primary" href="${source}" data-media="${type}" data-title="${title}" data-image="${esc(image)}"${film ? ' data-frame="' + esc(videoFrame(entry)) + '"' : ''}>${previewText}</a>` : '';
+  const more = neighbors.length ? `<section class="shell project-related" aria-labelledby="related-heading">
+    <div class="section-head"><h2 id="related-heading">More in ${esc(archive.toLowerCase())}</h2><a class="pill" href="/work/${type}/">View all</a></div>
+    <div class="project-related-grid ${type}-grid">${neighbors.map(item => card(item,type)).join('')}</div>
+  </section>` : '';
+  return `<article class="shell project-page">
+    <nav class="project-trail" aria-label="Breadcrumb"><a class="subtle-link" href="/work/">Work</a><span aria-hidden="true">/</span><a class="subtle-link" href="/work/${type}/">${esc(archive)}</a></nav>
+    <header class="project-heading glass"><div>
+      <p class="eyebrow"><span></span>${esc(entry.category)}</p>
+      <h1>${title}</h1>
+      ${summary ? '<p class="intro-copy">' + esc(summary) + '</p>' : ''}
+      </div><div class="project-actions">${preview}<a class="pill" href="${source}" target="_blank" rel="noopener">${sourceLabel}</a></div>
+    </header>
+    ${image ? `<figure class="project-art glass"><img src="${esc(image)}" alt="${film ? 'Video cover for ' : 'Artwork for '}${title}" fetchpriority="high" decoding="async"></figure>` : ''}
+  </article>${more}`;
 }
 
 const cookieName = '__Host-rahman_admin';
@@ -294,12 +332,46 @@ async function workPage(request, env, types) {
     rewriter.on('div[data-managed-work="' + type + '"]', {async element(element) {
       const groups = await groupsPromise;
       const cards = groups[index]?.results.map(entry => card({
-        ...entry, embedUrl:entry.embed_url, imageUrl:'/api/work/covers/' + entry.id + '.webp',
+        ...entry, embedUrl:entry.embed_url, imageUrl:coverPath(entry.id),
       },type)).join('');
       if (cards) element.prepend(cards,{html:true});
     }});
   });
   return rewriter.transform(response);
+}
+
+async function managedProject(request, env, url, type, id) {
+  if (!env.WORK_DB) return env.ASSETS.fetch(request);
+  const route = projectPath(type,id);
+  if (url.pathname !== route) return Response.redirect(new URL(route,url), 308);
+  const project = await env.WORK_DB.prepare(
+    'SELECT id,title,category,url,embed_url FROM portfolio_work WHERE id = ? AND type = ?',
+  ).bind(id,type).first();
+  if (!project) return env.ASSETS.fetch(request);
+
+  const template = await env.ASSETS.fetch(new Request(new URL('/work/project-shell/',url)));
+  if (!template.ok) return new Response('Project unavailable.',{status:503});
+  const headers = new Headers(template.headers);
+  for (const header of ['ETag','Last-Modified','Content-Length']) headers.delete(header);
+  headers.set('Cache-Control','no-store');
+  const response = new Response(request.method === 'HEAD' ? null : template.body,{headers});
+  if (request.method === 'HEAD') return response;
+
+  const entry = {...project, embedUrl:project.embed_url, imageUrl:coverPath(id)};
+  const description = projectDescription(entry,type);
+  const title = entry.title + ' | Shaquib Rahman';
+  return new HTMLRewriter()
+    .on('title',{element(el) { el.setInnerContent(title); }})
+    .on('meta[property="og:title"]',{element(el) { el.setAttribute('content',title); }})
+    .on('meta[name="description"], meta[property="og:description"]',{element(el) { el.setAttribute('content',description); }})
+    .on('meta[name="robots"]',{element(el) {
+      if (url.hostname === 'rahmanicfolio.pages.dev') el.remove();
+    }})
+    .on('head',{element(el) {
+      el.append(`<link rel="canonical" href="${esc(url.origin + route)}"><meta property="og:url" content="${esc(url.origin + route)}"><meta property="og:image" content="${esc(url.origin + entry.imageUrl)}">`, {html:true});
+    }})
+    .on('main',{element(el) { el.setInnerContent(projectContent(entry,type),{html:true}); }})
+    .transform(response);
 }
 
 const loginForm = `<h1>Work admin</h1>
@@ -380,6 +452,8 @@ export default {
       if (url.pathname === '/assets/hero.mp4' && ['GET','HEAD'].includes(request.method)) return await reelVideo(request, env.ASSETS);
       const cover = url.pathname.match(/^\/api\/work\/covers\/([a-f0-9-]{36})\.webp$/);
       if (cover && ['GET','HEAD'].includes(request.method)) return await coverImage(request,env.WORK_DB,cover[1]);
+      const project = route.match(/^\/work\/(design|film)\/([a-f0-9-]{36})$/);
+      if (project && ['GET','HEAD'].includes(request.method)) return await managedProject(request,env,url,project[1],project[2]);
       const types = workRoutes.get(route);
       if (types && ['GET','HEAD'].includes(request.method)) return await workPage(request,env,types);
       return env.ASSETS.fetch(request);
