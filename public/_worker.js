@@ -1,8 +1,11 @@
 export const esc = (value) => String(value).replace(/[&<>"']/g, (char) =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
+const originalProjects = []; // Filled by build.mjs.
+const projectKey = (type,id) => type + '/' + id;
+const originals = new Map(originalProjects.map(entry => [projectKey(entry.type,entry.id),entry]));
 export const projectPath = (type, id) => `/work/${type}/${encodeURIComponent(id)}/`;
-const coverPath = id => '/api/work/covers/' + id + '.webp';
+const coverPath = (type,id,revision) => `/api/work/covers/${type}/${encodeURIComponent(id)}.webp?v=${revision}`;
 const imagePath = entry => entry.imageUrl || (entry.image ? '/assets/' + entry.image : '');
 const videoFrame = entry => entry.embedUrl || 'https://drive.google.com/file/d/' + encodeURIComponent(entry.id) + '/preview';
 
@@ -12,7 +15,7 @@ export function card(entry, type, summary = '', sizes = '(max-width: 44rem) 44vw
     ? ' srcset="/assets/' + esc(entry.thumbnail) + ' 420w, ' + esc(image) + ' ' + esc(entry.imageWidth) + 'w" sizes="' + esc(sizes) + '"'
     : '';
   const details = projectPath(type, entry.id);
-  return `<article class="work-card" data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
+  return `<article class="work-card" data-project-type="${type}" data-project-id="${esc(entry.id)}" data-image-sizes="${esc(sizes)}"${summary ? ' data-card-summary' : ''} data-category="${esc(entry.category)}" data-search="${esc(entry.title + ' ' + entry.category)}">
     <div class="card-link glass" data-tilt="card">
       <a class="card-art" href="${details}" aria-label="Preview ${esc(entry.title)}" data-project="${details}" data-source="${esc(entry.url)}" data-media="${type}" data-title="${esc(entry.title)}" data-image="${esc(image)}"${type === 'film' ? ' data-frame="' + esc(videoFrame(entry)) + '"' : ''}>
         ${image ? '<img src="' + esc(image) + '"' + responsive + ' alt="" loading="lazy" decoding="async">' : ''}${type === 'film' ? '<span class="play" aria-hidden="true"></span>' : '<span class="card-preview" aria-hidden="true">+</span>'}
@@ -49,15 +52,20 @@ export function projectContent(entry, type, summary = '', neighbors = []) {
       </div><div class="project-actions">${preview}<a class="pill" href="${source}" target="_blank" rel="noopener">${sourceLabel}</a></div>
     </header>
     ${image ? `<figure class="project-art glass"><img src="${esc(image)}" alt="${film ? 'Video cover for ' : 'Artwork for '}${title}" fetchpriority="high" decoding="async"></figure>` : ''}
+    ${entry.details ? `<section class="project-case glass" aria-labelledby="case-study-heading">
+      <h2 id="case-study-heading">Case study</h2>
+      <div>${entry.details.split(/\n\s*\n/).map(paragraph => '<p>' + esc(paragraph) + '</p>').join('')}</div>
+    </section>` : ''}
   </article>${more}`;
 }
 
 const cookieName = '__Host-rahman_admin';
 const sessionSeconds = 6 * 60 * 60;
 const coverLimit = 384 * 1024;
-const itemLimit = Math.ceil(coverLimit / 3) * 4 + 16384;
+const itemLimit = Math.ceil(coverLimit / 3) * 4 + 32768;
 const encoder = new TextEncoder();
 const workRoutes = new Map([
+  ['/', []],
   ['/work', ['design', 'film']],
   ['/work/design', ['design']],
   ['/work/film', ['film']],
@@ -85,6 +93,15 @@ const sql = [
     UNIQUE (type, url)
   )`,
   'CREATE INDEX IF NOT EXISTS portfolio_work_recent ON portfolio_work(type, created_at DESC, id DESC)',
+  `CREATE TABLE IF NOT EXISTS portfolio_project_changes (
+    type TEXT NOT NULL CHECK (type IN ('design','film')),
+    id TEXT NOT NULL,
+    fields TEXT NOT NULL,
+    cover TEXT,
+    revision INTEGER NOT NULL,
+    removed INTEGER NOT NULL,
+    PRIMARY KEY (type, id)
+  )`,
   `CREATE TABLE IF NOT EXISTS admin_login_limit (
     fingerprint TEXT PRIMARY KEY,
     time_slot INTEGER NOT NULL,
@@ -246,34 +263,160 @@ function validCover(value) {
   } catch { return false; }
 }
 
+const validType = type => type === 'design' || type === 'film';
+const workColumns = 'id,type,title,category,url,embed_url,created_at';
+const changeColumns = 'id,type,fields,revision,removed,cover IS NOT NULL AS has_cover';
+
+function makeProject(base, change) {
+  if (!base) return null;
+  const revision = change?.revision || 0;
+  const project = {...base, embedUrl:base.embedUrl || base.embed_url, ...JSON.parse(change?.fields || '{}'), revision, removed:Boolean(change?.removed)};
+  if (change?.has_cover || base.created_at !== undefined) {
+    project.imageUrl = coverPath(project.type,project.id,revision);
+    project.thumbnail = null;
+  }
+  return project;
+}
+
+async function readCatalog(db, {types, homepage = false} = {}) {
+  const filter = types?.length === 1 ? ' WHERE type = ?' : '';
+  const edits = db.prepare('SELECT ' + changeColumns + ' FROM portfolio_project_changes' + filter);
+  const changes = new Map();
+  let managed = [];
+  if (homepage) {
+    for (const row of (await edits.all()).results) changes.set(projectKey(row.type,row.id),row);
+  } else {
+    const projects = db.prepare('SELECT ' + workColumns + ' FROM portfolio_work' + filter + ' ORDER BY created_at DESC, id DESC');
+    const [projectRows, changeRows] = await db.batch(filter ? [projects.bind(types[0]),edits.bind(types[0])] : [projects,edits]);
+    for (const row of changeRows.results) changes.set(projectKey(row.type,row.id),row);
+    managed = projectRows.results.map(row => makeProject(row,changes.get(projectKey(row.type,row.id))));
+  }
+  return {
+    managed,
+    original(type,id) {
+      const key = projectKey(type,id);
+      return makeProject(originals.get(key),changes.get(key));
+    },
+    changes,
+  };
+}
+
+async function projectQuery(db, query) {
+  try { return await query(); }
+  catch (failure) {
+    if (!String(failure.message).includes('no such table')) throw failure;
+    await ensureSchema(db);
+    return query();
+  }
+}
+
+async function getProject(db,type,id) {
+  const base = originals.get(projectKey(type,id));
+  const change = db.prepare('SELECT ' + changeColumns + ' FROM portfolio_project_changes WHERE type = ? AND id = ?').bind(type,id);
+  if (base) return makeProject(base,await change.first());
+  const [projects,changes] = await db.batch([
+    db.prepare('SELECT ' + workColumns + ' FROM portfolio_work WHERE type = ? AND id = ?').bind(type,id),
+    change,
+  ]);
+  return makeProject(projects.results[0],changes.results[0]);
+}
+
+function projectFields(input,type,current) {
+  const title = typeof input.title === 'string' ? input.title.trim() : '';
+  const category = typeof input.category === 'string' ? input.category.trim() : '';
+  const summary = typeof input.summary === 'string' ? input.summary.trim() : '';
+  const details = typeof input.details === 'string' ? input.details.trim() : '';
+  if (!title || title.length > 110 || !category || category.length > 45) return {failure:error('Enter a title and category.',400)};
+  if (summary.length > 300 || details.length > 4000) return {failure:error('Keep the summary within 300 characters and the case study within 4,000.',400)};
+  const source = current && input.url === current.url ? {url:current.url,embed:current.embedUrl} : projectSource(type,input.url);
+  if (!source) return {failure:error(type === 'film' ? 'Enter a public Google Drive or YouTube video link.' : 'Enter an HTTPS project link.',400)};
+  return {fields:{title,category,url:source.url,embedUrl:source.embed,summary,details}};
+}
+
 async function publish(request, db) {
   const {input,failure} = await readJson(request, itemLimit);
   if (failure) return failure;
-  const {type, cover} = input;
-  const title = typeof input.title === 'string' ? input.title.trim() : '';
-  const category = typeof input.category === 'string' ? input.category.trim() : '';
-  if (!['design','film'].includes(type)) return error('Choose a project type.',400);
-  if (!title || title.length > 110 || !category || category.length > 45) return error('Enter a title and category.',400);
-  const source = projectSource(type,input.url);
-  if (!source) return error(type === 'film' ? 'Enter a public Google Drive or YouTube video link.' : 'Enter an HTTPS project link.',400);
+  const {type,cover} = input;
+  if (!validType(type)) return error('Choose a project type.',400);
+  const data = projectFields(input,type);
+  if (data.failure) return data.failure;
   if (!validCover(cover)) return error('Choose a valid cover image.',400);
-  const result = await db.prepare(`INSERT INTO portfolio_work
+  const {title,category,url,embedUrl,summary,details} = data.fields;
+  const id = crypto.randomUUID();
+  const insert = db.prepare(`INSERT INTO portfolio_work
     (id,type,title,category,url,embed_url,cover,created_at)
     VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(type,url) DO NOTHING`)
-    .bind(crypto.randomUUID(),type,title,category,source.url,source.embed,cover,Date.now()).run();
+    .bind(id,type,title,category,url,embedUrl,cover,Date.now());
+  const [result] = await db.batch([insert,db.prepare(`INSERT INTO portfolio_project_changes
+    (type,id,fields,revision,removed) SELECT type,id,?,1,0 FROM portfolio_work WHERE id = ?`)
+    .bind(JSON.stringify({summary,details}),id)]);
   if (!result.meta.changes) return error('This link already has a project in the gallery.',409);
-  return json({path:type === 'design' ? '/work/design/' : '/work/film/'},201);
+  const project = {...data.fields,id,type,revision:1,removed:false,imageUrl:coverPath(type,id,1)};
+  return json({path:'/work/' + type + '/',project:adminProject(project)},201);
 }
 
-async function coverImage(request, db, id) {
+function adminProject(project) {
+  const {id,type,title,category,url,revision,removed} = project;
+  return {id,type,title,category,url,revision,removed,path:projectPath(type,id),image:removed ? '' : imagePath(project),summary:project.summary || '',details:project.details || ''};
+}
+
+async function listProjects(db) {
+  const catalog = await readCatalog(db);
+  const projects = [...catalog.managed,...originalProjects.map(entry => catalog.original(entry.type,entry.id))];
+  return json({projects:projects.map(adminProject)});
+}
+
+async function changeProject(request,db,action) {
+  const {input,failure} = await readJson(request,action === 'edit' ? itemLimit : 4096);
+  if (failure) return failure;
+  const {id,type,revision} = input;
+  if (!validType(type) || typeof id !== 'string' || !/^[\w-]{1,120}$/.test(id) || !Number.isSafeInteger(revision) || revision < 0) {
+    return error('Choose an existing project.',400);
+  }
+  const current = await getProject(db,type,id);
+  if (!current) return error('Project not found.',404);
+  if (revision !== current.revision || current.removed !== (action === 'restore')) {
+    return error('This project changed. Refresh the project list and try again.',409);
+  }
+
+  let fields = JSON.stringify({
+    title:current.title,category:current.category,url:current.url,embedUrl:current.embedUrl,
+    summary:current.summary,details:current.details,
+  });
+  let cover = null;
+  if (action === 'edit') {
+    const data = projectFields(input,type,current);
+    if (data.failure) return data.failure;
+    fields = JSON.stringify(data.fields);
+    if (input.cover !== undefined && !validCover(input.cover)) return error('Choose a valid cover image.',400);
+    cover = input.cover ?? null;
+  }
+  const removed = action === 'delete' ? 1 : 0;
+  const result = revision === 0
+    ? await db.prepare(`INSERT INTO portfolio_project_changes (type,id,fields,cover,revision,removed)
+        VALUES (?,?,?,?,1,?) ON CONFLICT(type,id) DO NOTHING`).bind(type,id,fields,cover,removed).run()
+    : await db.prepare(`UPDATE portfolio_project_changes SET fields = ?, cover = COALESCE(?,cover), revision = revision + 1, removed = ?
+        WHERE type = ? AND id = ? AND revision = ?`).bind(fields,cover,removed,type,id,revision).run();
+  if (!result.meta.changes) return error('This project changed. Refresh the project list and try again.',409);
+  return json({project:adminProject(await getProject(db,type,id))});
+}
+
+async function coverImage(request, db, id, type) {
   if (!db) return new Response(null,{status:404});
-  const found = await db.prepare('SELECT cover FROM portfolio_work WHERE id = ?').bind(id).first();
-  if (!found) return new Response(null,{status:404});
-  return new Response(request.method === 'HEAD' ? null : fromBase64(found.cover), {headers:{
+  const found = await projectQuery(db,() => db.prepare(`WITH target(id,type) AS (VALUES (?,?))
+    SELECT COALESCE(c.cover,w.cover) AS cover, c.removed, COALESCE(c.revision,0) AS revision
+    FROM target t LEFT JOIN portfolio_work w ON w.id = t.id AND (t.type IS NULL OR t.type = w.type)
+    LEFT JOIN portfolio_project_changes c ON c.id = t.id AND c.type = COALESCE(t.type,w.type)`).bind(id,type || null).first());
+  if (!found?.cover || found.removed) return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
+  const etag = '"' + (type || 'work') + '-' + id + '-' + found.revision + '"';
+  const headers = {
     'Content-Type':'image/webp',
     'X-Content-Type-Options':'nosniff',
-    'Cache-Control':'public, max-age=604800',
-  }});
+    'Cache-Control':'public, no-cache',
+    ETag:etag,
+  };
+  if (request.headers.get('If-None-Match') === etag) return new Response(null,{status:304,headers});
+  return new Response(request.method === 'HEAD' ? null : fromBase64(found.cover), {headers});
 }
 
 async function reelVideo(request, assets) {
@@ -310,13 +453,10 @@ async function workPage(request, env, types) {
   headers.delete('If-None-Match');
   headers.delete('If-Modified-Since');
   const responsePromise = env.ASSETS.fetch(new Request(request,{headers}));
-  const groupsPromise = request.method === 'HEAD' ? null : env.WORK_DB.batch(types.map(type => {
-    const query = `SELECT id,title,category,url,embed_url FROM portfolio_work WHERE type = ?
-      ORDER BY created_at DESC, id DESC${types.length > 1 ? ' LIMIT 3' : ''}`;
-    return env.WORK_DB.prepare(query).bind(type);
-  })).catch(error => {
+  const homepage = types.length === 0;
+  const catalogPromise = request.method === 'HEAD' ? null : projectQuery(env.WORK_DB,() => readCatalog(env.WORK_DB,{types,homepage})).catch(error => {
     console.error('Work gallery database read failed:', error.message);
-    return [];
+    return null;
   });
   const asset = await responsePromise;
   if (!asset.ok || !asset.headers.get('Content-Type')?.includes('text/html')) return asset;
@@ -326,28 +466,54 @@ async function workPage(request, env, types) {
   fresh.delete('Content-Length');
   fresh.delete('Last-Modified');
   const response = new Response(asset.body,{status:asset.status,headers:fresh});
-  if (!groupsPromise) return response;
+  if (!catalogPromise) return response;
   const rewriter = new HTMLRewriter();
-  types.forEach((type,index) => {
+  rewriter.on('article[data-project-id]',{async element(el) {
+    const type = el.getAttribute('data-project-type');
+    const id = el.getAttribute('data-project-id');
+    const catalog = await catalogPromise;
+    if (!catalog) { el.remove(); return; }
+    if (!catalog.changes.has(projectKey(type,id))) return;
+    const project = catalog.original(type,id);
+    if (!project || project.removed) { el.remove(); return; }
+    el.replace(card(project,type,el.hasAttribute('data-card-summary') ? project.summary : '',el.getAttribute('data-image-sizes')),{html:true});
+  }});
+  for (const type of types) {
     rewriter.on('div[data-managed-work="' + type + '"]', {async element(element) {
-      const groups = await groupsPromise;
-      const cards = groups[index]?.results.map(entry => card({
-        ...entry, embedUrl:entry.embed_url, imageUrl:coverPath(entry.id),
-      },type)).join('');
+      const catalog = await catalogPromise;
+      if (!catalog) return;
+      const active = catalog.managed.filter(entry => entry.type === type && !entry.removed);
+      const visible = types.length > 1 ? active.slice(0,3) : active;
+      const cards = visible.map(entry => card(entry,type)).join('');
       if (cards) element.prepend(cards,{html:true});
     }});
-  });
+  }
   return rewriter.transform(response);
 }
 
-async function managedProject(request, env, url, type, id) {
+async function publicProject(request, env, url, type, id) {
   if (!env.WORK_DB) return env.ASSETS.fetch(request);
+  const db = env.WORK_DB;
+  const original = originals.get(projectKey(type,id));
+  if (!original && !/^[a-f0-9-]{36}$/.test(id)) return env.ASSETS.fetch(request);
+  let neighbors = [];
+  let entry;
+  if (original) {
+    const catalog = await projectQuery(db,() => readCatalog(db,{homepage:true}));
+    entry = catalog.original(type,id);
+    neighbors = original.related.map(neighbor => catalog.original(type,neighbor)).filter(project => project && !project.removed);
+  } else {
+    entry = await projectQuery(db,() => getProject(db,type,id));
+  }
+  if (!entry) return env.ASSETS.fetch(request);
+  if (entry.removed) {
+    const notFound = await env.ASSETS.fetch(new Request(new URL('/work/project-shell/',url)));
+    const headers = new Headers(notFound.headers);
+    headers.set('Cache-Control','no-store');
+    return new Response(request.method === 'HEAD' ? null : notFound.body,{status:404,headers});
+  }
   const route = projectPath(type,id);
   if (url.pathname !== route) return Response.redirect(new URL(route,url), 308);
-  const project = await env.WORK_DB.prepare(
-    'SELECT id,title,category,url,embed_url FROM portfolio_work WHERE id = ? AND type = ?',
-  ).bind(id,type).first();
-  if (!project) return env.ASSETS.fetch(request);
 
   const template = await env.ASSETS.fetch(new Request(new URL('/work/project-shell/',url)));
   if (!template.ok) return new Response('Project unavailable.',{status:503});
@@ -357,9 +523,9 @@ async function managedProject(request, env, url, type, id) {
   const response = new Response(request.method === 'HEAD' ? null : template.body,{headers});
   if (request.method === 'HEAD') return response;
 
-  const entry = {...project, embedUrl:project.embed_url, imageUrl:coverPath(id)};
-  const description = projectDescription(entry,type);
+  const description = entry.summary || projectDescription(entry,type);
   const title = entry.title + ' | Shaquib Rahman';
+  const shareImage = imagePath(entry) || '/assets/share.webp';
   return new HTMLRewriter()
     .on('title',{element(el) { el.setInnerContent(title); }})
     .on('meta[property="og:title"]',{element(el) { el.setAttribute('content',title); }})
@@ -368,10 +534,22 @@ async function managedProject(request, env, url, type, id) {
       if (url.hostname === 'rahmanicfolio.pages.dev') el.remove();
     }})
     .on('head',{element(el) {
-      el.append(`<link rel="canonical" href="${esc(url.origin + route)}"><meta property="og:url" content="${esc(url.origin + route)}"><meta property="og:image" content="${esc(url.origin + entry.imageUrl)}">`, {html:true});
+      el.append(`<link rel="canonical" href="${esc(url.origin + route)}"><meta property="og:url" content="${esc(url.origin + route)}"><meta property="og:image" content="${esc(url.origin + shareImage)}"><meta property="og:image:alt" content="${esc(entry.title)}">`, {html:true});
     }})
-    .on('main',{element(el) { el.setInnerContent(projectContent(entry,type),{html:true}); }})
+    .on('main',{element(el) { el.setInnerContent(projectContent(entry,type,entry.summary,neighbors),{html:true}); }})
     .transform(response);
+}
+
+async function liveSitemap(request,env,url) {
+  if (!env.WORK_DB || url.hostname !== 'rahmanicfolio.pages.dev') return env.ASSETS.fetch(request);
+  const catalog = await projectQuery(env.WORK_DB,() => readCatalog(env.WORK_DB));
+  const paths = ['/', '/work/', '/work/design/', '/work/film/', '/services/', '/contact/'];
+  for (const entry of [...originalProjects,...catalog.managed]) {
+    if (!catalog.changes.get(projectKey(entry.type,entry.id))?.removed) paths.push(projectPath(entry.type,entry.id));
+  }
+  const entries = paths.map(path => '<url><loc>' + esc(url.origin + path) + '</loc></url>').join('');
+  return new Response(request.method === 'HEAD' ? null : '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>\n',
+    {headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'no-store'}});
 }
 
 const loginForm = `<h1>Work admin</h1>
@@ -382,8 +560,23 @@ const loginForm = `<h1>Work admin</h1>
   </form>
   <noscript><p>Enable JavaScript to sign in.</p></noscript>`;
 
-const editor = `<div class="admin-title"><h1>Add work</h1><button class="pill" type="button" id="admin-logout">Sign out</button></div>
-  <form id="admin-work" method="post" action="/admin/api/work">
+const editor = `<div class="admin-title"><h1>Manage work</h1><div class="admin-actions"><button class="pill primary" type="button" id="admin-new">Add project</button><button class="pill" type="button" id="admin-logout">Sign out</button></div></div>
+  <noscript><p>Enable JavaScript to manage projects.</p></noscript>
+  <div class="admin-layout">
+  <section class="admin-library" aria-labelledby="admin-library-title">
+    <h2 id="admin-library-title">Projects</h2>
+    <div class="admin-list-tools">
+      <div><label for="admin-search">Search projects</label><input id="admin-search" type="search" placeholder="Title or category" autocomplete="off"></div>
+      <div><label for="admin-filter">Show</label><select id="admin-filter"><option value="all">All published</option><option value="design">Design</option><option value="film">Video</option><option value="removed">Deleted</option></select></div>
+    </div>
+    <p class="admin-help" id="admin-count" role="status">Loading projects…</p>
+    <ul id="admin-projects" class="admin-projects"></ul>
+    <div class="admin-actions"><button class="pill" type="button" id="admin-more" hidden>Load more</button><button class="pill" type="button" id="admin-refresh">Refresh list</button></div>
+  </section>
+  <section class="admin-editor" aria-labelledby="admin-editor-title">
+    <h2 id="admin-editor-title">Add project</h2>
+    <form id="admin-work" method="post" action="/admin/api/work">
+    <fieldset>
     <div class="admin-fields">
       <div><label for="type">Project type</label>
       <select name="type" id="type"><option value="design">Design project</option><option value="film">Video</option></select></div>
@@ -396,12 +589,27 @@ const editor = `<div class="admin-title"><h1>Add work</h1><button class="pill" t
     <label for="url" id="source-label">Project link</label>
     <input id="url" name="url" type="url" required maxlength="1800" aria-describedby="source-help">
     <p class="admin-help" id="source-help">Use a public HTTPS link, such as a Behance project.</p>
+    <label for="summary">Short summary</label>
+    <textarea id="summary" name="summary" maxlength="300" rows="2" aria-describedby="summary-help"></textarea>
+    <p class="admin-help" id="summary-help">Optional. Shown under the title on the project page.</p>
+    <label for="details">Case study details</label>
+    <textarea id="details" name="details" maxlength="4000" rows="6" placeholder="Describe the brief, your role, the process, and the outcome."></textarea>
     <label for="cover">Cover image</label>
     <input id="cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" required aria-describedby="cover-help">
     <p class="admin-help" id="cover-help">Choose a JPEG, PNG or WebP. The editor compresses it for the site.</p>
     <img class="admin-preview" alt="Cover image preview" id="cover-preview" hidden>
-    <button class="pill primary" type="submit">Publish to Work</button>
-  </form>`;
+    <div class="admin-actions admin-submit"><button class="pill primary" type="submit">Publish to Work</button><button class="pill admin-delete" type="button" id="admin-delete" hidden>Delete project</button></div>
+    </fieldset>
+    </form>
+    <p id="admin-status" role="status" aria-live="polite"></p>
+    <a id="view-published" class="subtle-link" href="/work/" hidden>View project</a>
+  </section>
+  </div>
+  <dialog id="admin-delete-dialog" class="glass admin-delete-dialog" aria-labelledby="admin-delete-title">
+    <h2 id="admin-delete-title">Delete project?</h2>
+    <p id="admin-delete-body"></p>
+    <form method="dialog" class="admin-actions"><button class="pill" value="cancel" autofocus>Cancel</button><button class="pill admin-delete" value="delete">Delete project</button></form>
+  </dialog>`;
 
 function adminPage(body, status = 200) {
   return new Response(`<!doctype html><html lang="en" data-theme="dark"><head>
@@ -409,16 +617,17 @@ function adminPage(body, status = 200) {
 <meta name="robots" content="noindex, nofollow"><title>Work admin | Rahmanicfolio</title>
 <link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/admin.css">
 <script src="/theme.js"></script><script src="/admin.js" defer></script></head>
-<body><main class="shell admin-shell"><a class="subtle-link" href="/work/">View Work</a>
-<section class="glass admin-panel">${body}<p id="admin-status" role="status" aria-live="polite"></p><a id="view-published" class="subtle-link" href="/work/" hidden>View the published gallery</a></section>
+<body><main class="shell admin-shell${body === editor ? ' admin-workspace' : ''}"><a class="subtle-link" href="/work/">View Work</a>
+<section class="glass admin-panel">${body}${body === editor ? '' : '<p id="admin-status" role="status" aria-live="polite"></p>'}</section>
 </main></body></html>`,{status,headers:{...security,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':adminCsp}});
 }
 
 async function handleAdmin(request, env, url, route) {
   const home = route === '/admin';
-  if (home && request.method !== 'GET') return error('Method not allowed.',405);
-  if (!home && request.method !== 'POST') return error('Method not allowed.',405);
-  if (!home && request.headers.get('Origin') !== url.origin) return error('Request origin is not allowed.',403);
+  const listing = route === '/admin/api/projects';
+  const method = home || listing ? 'GET' : 'POST';
+  if (request.method !== method) return error('Method not allowed.',405);
+  if (method === 'POST' && request.headers.get('Origin') !== url.origin) return error('Request origin is not allowed.',403);
   if (!env.WORK_DB) {
     return home ? adminPage('<h1>Work storage unavailable</h1><p>Connect the Work database in Cloudflare to continue.</p>',503) : error('Work storage unavailable.',503);
   }
@@ -440,22 +649,27 @@ async function handleAdmin(request, env, url, route) {
   }
   if (home) return adminPage(session ? editor : loginForm);
   if (!session) return error('Sign in to publish.',401);
-  return route === '/admin/api/work' ? publish(request,env.WORK_DB) : error('Not found.',404);
+  if (listing) return listProjects(env.WORK_DB);
+  if (route === '/admin/api/work') return publish(request,env.WORK_DB);
+  const action = route.match(/^\/admin\/api\/work\/(edit|delete|restore)$/);
+  return action ? changeProject(request,env.WORK_DB,action[1]) : error('Not found.',404);
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const route = url.pathname.replace(/\/$/,'');
+    const route = url.pathname.replace(/\/index\.html$/,'/').replace(/\/$/,'') || '/';
     try {
       if (route === '/admin' || route.startsWith('/admin/api/')) return await handleAdmin(request,env,url,route);
       if (url.pathname === '/assets/hero.mp4' && ['GET','HEAD'].includes(request.method)) return await reelVideo(request, env.ASSETS);
-      const cover = url.pathname.match(/^\/api\/work\/covers\/([a-f0-9-]{36})\.webp$/);
-      if (cover && ['GET','HEAD'].includes(request.method)) return await coverImage(request,env.WORK_DB,cover[1]);
-      const project = route.match(/^\/work\/(design|film)\/([a-f0-9-]{36})$/);
-      if (project && ['GET','HEAD'].includes(request.method)) return await managedProject(request,env,url,project[1],project[2]);
+      const read = request.method === 'GET' || request.method === 'HEAD';
+      if (read && route === '/sitemap.xml') return await liveSitemap(request,env,url);
+      const cover = url.pathname.match(/^\/api\/work\/covers\/(?:(design|film)\/)?([\w-]{1,120})\.webp$/);
+      if (read && cover) return await coverImage(request,env.WORK_DB,cover[2],cover[1]);
+      const project = route.match(/^\/work\/(design|film)\/([\w-]{1,120})$/);
+      if (read && project) return await publicProject(request,env,url,project[1],project[2]);
       const types = workRoutes.get(route);
-      if (types && ['GET','HEAD'].includes(request.method)) return await workPage(request,env,types);
+      if (types && read) return await workPage(request,env,types);
       return env.ASSETS.fetch(request);
     } catch (exception) {
       console.error('Work editor request failed:', exception.message);
