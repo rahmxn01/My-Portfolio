@@ -50,6 +50,10 @@ if (catalogTools) {
   const cards = [...document.querySelectorAll('.work-card')].map(element => ({
     element, category: element.dataset.category, text: element.dataset.search.toLowerCase(),
   }));
+  const presentCategories = new Set(cards.map(card => card.category));
+  for (const button of filters.querySelectorAll('button[data-filter]')) {
+    if (button.dataset.filter && !presentCategories.has(button.dataset.filter)) button.remove();
+  }
   for (const {category} of cards) {
     if (knownCategories.has(category)) continue;
     const button = document.createElement('button');

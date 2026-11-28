@@ -8,8 +8,8 @@ function setStatus(message, isError = false) {
   status.toggleAttribute('data-error', isError);
 }
 
-async function post(path, body) {
-  const response = await fetch(path, {
+async function requestJson(path, body) {
+  const response = await fetch(path, body === undefined ? {} : {
     method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify(body),
@@ -34,7 +34,7 @@ function handleSubmit(form, onSubmit) {
 if (login) {
   handleSubmit(login, async fields => {
     setStatus('Signing in…');
-    await post('/admin/api/login', {password:fields.get('password')});
+    await requestJson('/admin/api/login', {password:fields.get('password')});
     location.reload();
   });
 }
@@ -77,12 +77,32 @@ if (editor) {
   const link = document.querySelector('#view-published');
   const sourceLabel = document.querySelector('#source-label');
   const sourceHelp = document.querySelector('#source-help');
+  const coverHelp = document.querySelector('#cover-help');
   const categories = document.querySelector('#categories');
+  const heading = document.querySelector('#admin-editor-title');
+  const fieldset = editor.querySelector('fieldset');
+  const publish = editor.querySelector('[type="submit"]');
+  const search = document.querySelector('#admin-search');
+  const filter = document.querySelector('#admin-filter');
+  const list = document.querySelector('#admin-projects');
+  const count = document.querySelector('#admin-count');
+  const more = document.querySelector('#admin-more');
+  const refresh = document.querySelector('#admin-refresh');
+  const add = document.querySelector('#admin-new');
+  const remove = document.querySelector('#admin-delete');
+  const confirmation = document.querySelector('#admin-delete-dialog');
   const suggestions = {
     design:['Poster & cover','Identity','Campaign','Illustration'],
     film:['Long-form','Cinematography','Motion graphics','Interiors'],
   };
+  const pageSize = 12;
   let previewUrl;
+  let selected;
+  let projects = [];
+  let visibleLimit = pageSize;
+  let loaded = false;
+  let busy = false;
+  let updates = 0;
 
   function updateType() {
     const video = type.value === 'film';
@@ -98,40 +118,166 @@ if (editor) {
   function updatePreview(file) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = file ? URL.createObjectURL(file) : undefined;
-    if (previewUrl) preview.src = previewUrl;
+    const image = previewUrl || selected?.image;
+    if (image) preview.src = image;
     else preview.removeAttribute('src');
-    preview.hidden = !previewUrl;
+    preview.hidden = !image;
+  }
+
+  function select(project, focus = true) {
+    selected = project;
+    editor.reset();
+    type.value = project?.type || 'design';
+    type.disabled = Boolean(project);
+    cover.required = !project;
+    for (const name of ['title','category','url','summary','details']) {
+      editor.elements.namedItem(name).value = project?.[name] || '';
+    }
+    heading.textContent = project ? 'Edit project' : 'Add project';
+    coverHelp.textContent = project ? 'Choose a JPEG, PNG or WebP to replace the current cover.' : 'Choose a JPEG, PNG or WebP. The editor compresses it for the site.';
+    publish.textContent = project ? 'Save changes' : 'Publish to Work';
+    remove.hidden = !project;
+    link.hidden = !project;
+    if (project) link.href = project.path;
+    updateType();
+    updatePreview();
+    if (focus) {
+      heading.scrollIntoView({block:'start'});
+      editor.elements.namedItem('title').focus({preventScroll:true});
+    }
+  }
+
+  function renderList() {
+    if (!loaded) return;
+    const query = search.value.trim().toLowerCase();
+    const mode = filter.value;
+    const matches = projects.filter(project =>
+      (mode === 'removed' ? project.removed : !project.removed && (mode === 'all' || mode === project.type)) &&
+      (project.title + ' ' + project.category).toLowerCase().includes(query));
+    const rows = matches.slice(0,visibleLimit).map(project => {
+      const row = document.createElement('li');
+      const copy = document.createElement('div');
+      const title = document.createElement('strong');
+      const meta = document.createElement('p');
+      title.textContent = project.title;
+      meta.textContent = (project.type === 'film' ? 'Video' : 'Design') + ' · ' + project.category;
+      copy.append(title,meta);
+      const action = document.createElement('button');
+      action.className = 'pill';
+      action.type = 'button';
+      action.textContent = project.removed ? 'Restore' : 'Edit';
+      action.setAttribute('aria-label', action.textContent + ' ' + project.title);
+      action.addEventListener('click',() => {
+        if (busy) return;
+        if (project.removed) return change('restore',project);
+        setStatus('');
+        select(project);
+      });
+      row.append(copy,action);
+      return row;
+    });
+    list.replaceChildren(...rows);
+    count.textContent = !matches.length ? 'No matching projects.' : 'Showing ' + rows.length + ' of ' + matches.length + ' projects';
+    more.hidden = matches.length <= visibleLimit;
+  }
+
+  async function loadProjects() {
+    const startedAt = updates;
+    refresh.disabled = true;
+    count.textContent = 'Loading projects…';
+    try {
+      const result = await requestJson('/admin/api/projects');
+      if (startedAt !== updates) return await loadProjects();
+      projects = result.projects;
+      loaded = true;
+      renderList();
+    } catch (error) { count.textContent = error.message; }
+    finally { refresh.disabled = false; }
+  }
+
+  function updateProject(project) {
+    updates++;
+    const existing = projects.findIndex(item => item.type === project.type && item.id === project.id);
+    if (existing === -1) projects.unshift(project);
+    else projects[existing] = project;
+    renderList();
+  }
+
+  async function perform(message, action) {
+    if (busy) return;
+    busy = true;
+    fieldset.disabled = true;
+    add.disabled = true;
+    editor.setAttribute('aria-busy','true');
+    setStatus(message);
+    try { await action(); }
+    catch (error) { setStatus(error.message,true); }
+    finally {
+      fieldset.disabled = false;
+      add.disabled = false;
+      editor.removeAttribute('aria-busy');
+      busy = false;
+    }
+  }
+
+  const identity = ({id,type,revision}) => ({id,type,revision});
+  function change(action, project) {
+    return perform(action === 'delete' ? 'Deleting project…' : 'Restoring project…',async () => {
+      const result = await requestJson('/admin/api/work/' + action,identity(project));
+      updateProject(result.project);
+      if (action === 'delete') select(undefined,false);
+      setStatus(action === 'delete' ? 'Project deleted from Work. You can restore it from Deleted.' : 'Project restored to Work.');
+    });
   }
 
   type.addEventListener('change',updateType);
   cover.addEventListener('change',() => updatePreview(cover.files[0]));
-  updateType();
-  handleSubmit(editor, async fields => {
-    link.hidden = true;
-    setStatus('Preparing the cover and publishing…');
-    const result = await post('/admin/api/work', {
-      type:fields.get('type'),
-      title:fields.get('title'),
-      category:fields.get('category'),
-      url:fields.get('url'),
-      cover:await prepareCover(fields.get('cover')),
+  add.addEventListener('click',() => { setStatus(''); select(undefined); });
+  search.addEventListener('input',() => { visibleLimit = pageSize; renderList(); });
+  filter.addEventListener('change',() => { visibleLimit = pageSize; renderList(); });
+  more.addEventListener('click',() => { visibleLimit += pageSize; renderList(); });
+  refresh.addEventListener('click',() => { if (!busy) loadProjects(); });
+  remove.addEventListener('click',() => {
+    if (!selected || busy) return;
+    confirmation.returnValue = 'cancel';
+    document.querySelector('#admin-delete-body').textContent = '“' + selected.title + '” will disappear from the public site. You can restore it later from Deleted.';
+    confirmation.showModal();
+  });
+  confirmation.addEventListener('close',() => {
+    if (confirmation.returnValue === 'delete' && selected) change('delete',selected);
+  });
+  editor.addEventListener('submit',event => {
+    event.preventDefault();
+    const project = selected;
+    const input = Object.fromEntries(new FormData(editor));
+    const file = cover.files[0];
+    perform(project ? 'Saving changes…' : 'Publishing project…',async () => {
+      const payload = project ? {...input,...identity(project)} : input;
+      delete payload.cover;
+      if (file) payload.cover = await prepareCover(file);
+      const result = await requestJson('/admin/api/work' + (project ? '/edit' : ''),payload);
+      updateProject(result.project);
+      if (project) select(result.project,false);
+      else {
+        select(undefined,false);
+        link.href = result.project.path;
+        link.hidden = false;
+      }
+      setStatus(project ? 'Changes saved.' : 'Published to Work.');
     });
-    editor.reset();
-    updateType();
-    updatePreview();
-    setStatus('Published to Work.');
-    link.href = result.path;
-    link.hidden = false;
   });
   const logout = document.querySelector('#admin-logout');
   logout.addEventListener('click',async () => {
+    if (busy) return;
     logout.disabled = true;
     try {
-      await post('/admin/api/logout', {});
+      await requestJson('/admin/api/logout', {});
       location.reload();
     } catch (error) {
       setStatus(error.message,true);
       logout.disabled = false;
     }
   });
+  select(undefined,false);
+  loadProjects();
 }
