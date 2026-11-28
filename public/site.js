@@ -278,6 +278,7 @@ if (form) {
 }
 
 const motionAllowed = matchMedia('(prefers-reduced-motion: no-preference)');
+const clamp = (value) => Math.min(1, Math.max(-1, value));
 if ('IntersectionObserver' in window && motionAllowed.matches) {
   const observer = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
@@ -290,7 +291,45 @@ if ('IntersectionObserver' in window && motionAllowed.matches) {
       }
     });
   }, {threshold: .05});
-  document.querySelectorAll('[data-reveal], .orbit').forEach(element => observer.observe(element));
+  document.querySelectorAll('[data-reveal], .spotlight-grid > .work-card, .orbit').forEach(element => observer.observe(element));
+}
+
+const portraitFrame = document.querySelector('.portrait-image');
+if (portraitFrame) {
+  const photo = portraitFrame.querySelector('img');
+  let portraitVisible = !('IntersectionObserver' in window);
+  let portraitFrameRequest = 0;
+
+  function movePortrait() {
+    portraitFrameRequest = 0;
+    if (!portraitVisible || !motionAllowed.matches) return;
+    const {top, height} = portraitFrame.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+    const midpoint = (viewportHeight - height) / 2;
+    const progress = clamp((midpoint - top) / ((viewportHeight + height) / 2));
+    const travel = Math.min(12, height * .018);
+    photo.style.setProperty('--portrait-parallax', `${(progress * travel).toFixed(2)}px`);
+  }
+
+  function schedulePortrait() {
+    if (portraitVisible && motionAllowed.matches && !portraitFrameRequest) {
+      portraitFrameRequest = requestAnimationFrame(movePortrait);
+    }
+  }
+
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      portraitVisible = entry.isIntersecting;
+      schedulePortrait();
+    }).observe(portraitFrame);
+  }
+  window.addEventListener('scroll', schedulePortrait, {passive:true});
+  window.addEventListener('resize', schedulePortrait);
+  motionAllowed.addEventListener('change', () => {
+    if (motionAllowed.matches) schedulePortrait();
+    else photo.style.removeProperty('--portrait-parallax');
+  });
+  schedulePortrait();
 }
 
 const tiltAllowed = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
@@ -301,7 +340,6 @@ const tiltProfiles = {
   reel: {angle: 6, shift: 0, lift: 3},
 };
 const tiltVariables = ['--tilt-x','--tilt-y','--tilt-lift','--shift-x','--shift-y'];
-const clamp = (value) => Math.min(1, Math.max(-1, value));
 let tilted;
 let bounds;
 let pointer;
