@@ -135,13 +135,13 @@ const reel = `<a class="reel-tile glass" data-tilt="reel" ${reelMedia}>
   <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>Play cinematography reel</span></span>
 </a>`;
 
-const spotlight = `<section class="shell featured-section" id="selected-work" data-reveal aria-labelledby="selected-heading">
-  <div class="section-head"><div>${tag('Portfolio')}<h2 id="selected-heading">Selected work</h2></div>${pill('/work/','View full portfolio')}</div>
+const spotlight = `<section class="shell featured-section" id="selected-work" aria-labelledby="selected-heading">
+  <div class="section-head" data-reveal><div>${tag('Portfolio')}<h2 id="selected-heading">Selected work</h2></div>${pill('/work/','View full portfolio')}</div>
   <div class="spotlight-grid">
     ${site.spotlight.map(({type,id,summary}, index) => {
       const entries = type === 'design' ? work.design : work.films;
       const entry = entries.find(project => project.id === id);
-      const sizes = index === 0 ? '(max-width: 44rem) 92vw, (max-width: 116rem) 50vw, 60rem' : '(max-width: 44rem) 34vw, (max-width: 116rem) 17vw, 20rem';
+      const sizes = index === 0 ? '(max-width: 44rem) 92vw, (max-width: 116rem) 50vw, 60rem' : '(max-width: 44rem) 92vw, (max-width: 116rem) 17vw, 20rem';
       return entry ? card(entry, type, summary, sizes) : '';
     }).join('')}
   </div>
@@ -154,7 +154,7 @@ const home = `<section class="about-hero" aria-labelledby="hero-heading">
   </div>
   <div class="portrait-stage">
     <figure class="portrait-shell glass" data-tilt="portrait">
-      <div class="portrait-image"><img src="/assets/portrait.webp" srcset="/assets/portrait-small.webp 560w, /assets/portrait.webp 1100w" sizes="(max-width: 44rem) 100vw, 48vw" alt="Shaquib Rahman against a red backdrop" width="1100" height="1377" fetchpriority="high"></div>
+      <div class="portrait-image"><img src="/assets/portrait.webp" srcset="/assets/portrait-small.webp 560w, /assets/portrait.webp 1100w" sizes="(max-width: 44rem) min(92vw, 26.5rem), min(44vw, 38rem)" alt="Shaquib Rahman against a red backdrop" width="1100" height="1377" fetchpriority="high"></div>
       <figcaption class="portrait-label glass"><span class="portrait-location" aria-hidden="true"></span>${esc(site.location)}</figcaption>
     </figure>
   </div>
