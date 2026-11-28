@@ -39,9 +39,21 @@ document.addEventListener('keydown', (event) => {
 const catalogTools = document.querySelector('.catalog-tools');
 if (catalogTools) {
   const filters = catalogTools.querySelector('.filter-list');
+  const knownCategories = new Set([...filters.querySelectorAll('button')].map(button => button.dataset.filter));
+  const cards = [...document.querySelectorAll('.work-card')];
+  for (const card of cards) {
+    const category = card.dataset.category;
+    if (knownCategories.has(category)) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.filter = category;
+    button.setAttribute('aria-pressed','false');
+    button.textContent = category;
+    filters.append(button);
+    knownCategories.add(category);
+  }
   const buttons = [...filters.querySelectorAll('button')];
   const search = catalogTools.querySelector('input');
-  const cards = [...document.querySelectorAll('.work-card')];
   const status = document.querySelector('[data-filter-status]');
   const empty = document.querySelector('.empty-projects');
   let category = '';
@@ -125,7 +137,10 @@ function showMedia(link) {
   source.href = link.href;
   source.target = '_blank';
   source.rel = 'noopener';
-  source.textContent = media === 'design' ? 'View full project on Behance' : 'Open video on Drive';
+  const sourceHost = new URL(link.href).hostname.replace(/^www\./,'');
+  source.textContent = media === 'design'
+    ? (sourceHost === 'behance.net' ? 'View full project on Behance' : 'View full project')
+    : (sourceHost === 'drive.google.com' ? 'Open video on Drive' : 'Open video on YouTube');
   dialogFooter.append(source);
 
   const related = relatedDesigns(link);

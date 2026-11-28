@@ -1,0 +1,42 @@
+.admin-shell { width: min(calc(100% - 2rem), 46rem); margin: clamp(1.25rem, 6vw, 4.5rem) auto; }
+.admin-panel {
+  margin-top: 1.2rem;
+  padding: clamp(1.3rem, 4.8vw, 3rem);
+  border-radius: clamp(1.45rem, 3.8vw, 2.6rem);
+}
+.admin-panel h1 { font-size: clamp(2rem, 7vw, 3.65rem); }
+.admin-panel > p { margin-top: .75rem; }
+.admin-title { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; align-items: center; }
+.admin-panel form { margin-top: 1.3rem; display: grid; gap: .55rem; }
+.admin-fields { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); gap: .85rem; }
+.admin-fields > div { display: grid; gap: .55rem; min-width: 0; }
+.admin-panel label { display: block; margin-top: .35rem; font-weight: 650; }
+.admin-panel input, .admin-panel select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.85rem;
+  padding: .62rem .8rem;
+  color: var(--text);
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+}
+.admin-panel input[type=file] { min-height: 0; padding: .38rem .5rem; }
+.admin-panel input::file-selector-button {
+  margin-right: .65rem;
+  padding: .45rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 99rem;
+  background: var(--shine);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.admin-panel form button[type=submit] { margin-top: .65rem; }
+.admin-panel button:disabled { opacity: .58; cursor: wait; }
+.admin-help { color: var(--muted); font-size: .89rem; }
+.admin-preview { width: min(100%, 18rem); max-height: 13rem; object-fit: contain; object-position: left; border-radius: .75rem; margin: .35rem 0; }
+#admin-status:empty { display: none; }
+#admin-status[data-error] { color: var(--highlight); }
+#view-published { display: inline-block; margin-top: .55rem; }
+@media (max-width: 31rem) { .admin-fields { grid-template-columns: 1fr; } }
