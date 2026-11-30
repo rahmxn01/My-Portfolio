@@ -1,6 +1,6 @@
 # Rahman portfolio
 
-A creative portfolio for Shaquib Rahman. The source uses HTML, CSS, browser JavaScript and a dependency-free Node.js build. The open-source Barlow Condensed and DM Sans fonts are bundled with their licenses. The Work editor uses Cloudflare Pages Functions and D1. The portfolio runs independently of OpenAI accounts and APIs.
+A creative portfolio for Shaquib Rahman. The source uses HTML, CSS, browser JavaScript and a dependency-free Node.js build. The deployment bundles DM Sans with its license. The Work editor uses Cloudflare Pages Functions and D1. The portfolio runs independently of OpenAI accounts and APIs.
 
 ## Design foundation
 
@@ -41,7 +41,15 @@ For a design project, use an HTTPS link such as a Behance project. For a video, 
 
 Search the project list to find any published entry, including original Behance and Drive projects. Choose **Edit** to change its title, category, link, short summary, case study text or cover. Leave the cover field empty to keep the current image. **Save changes** updates the site's galleries and project page. **Delete project** removes the entry from public pages and the sitemap. Choose **Deleted** in the list to restore a project. These updates are stored in the existing Work database and take effect without a new deployment.
 
-The one-time setup is in the Cloudflare Pages **Production** settings. Keep the D1 binding named `WORK_DB` pointed to the `rahmanicfolio-work` database. Under **Variables and secrets**, add `ADMIN_PASSWORD` as an encrypted **Secret** with a password of at least 16 characters. Redeploy the site after saving it. Keep the password in a password manager. To change it later, replace the secret and redeploy.
+The admin editor runs only at the production hostname. Keep the Production D1 binding `WORK_DB` pointed to `rahmanicfolio-work`.
+
+### Configure or rotate the administrator password
+
+1. Download `admin-credential-setup.html` from the repository and open it locally. Select **Generate new credentials** and save the generated password in your password manager.
+2. In the Cloudflare Pages **Production** settings under **Variables and secrets**, save the generated configuration value as an encrypted **Secret** named `ADMIN_AUTH`. The generated configuration and the login password are separate values.
+3. Redeploy and test signing in at the production hostname. After verifying the new password works, remove the old `ADMIN_PASSWORD` binding and redeploy. Keep deployment previews restricted in Cloudflare Access.
+
+The generator creates a random salt, a PBKDF2-HMAC-SHA-256 password verifier and an independent session signing key. The browser runs 600,000 PBKDF2 iterations at login. The Worker compares the SHA-256 digest of the derived credential and issues an expiring, secure session cookie. The editor is locked until `ADMIN_AUTH` is configured.
 
 ## Update the live site
 
