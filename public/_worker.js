@@ -112,7 +112,7 @@ const artworkPath = entry => entry.imageUrl || (entry.image ? '/assets/' + entry
 const imagePath = entry => entry.cover ? '/assets/' + entry.cover.image : artworkPath(entry);
 const videoFrame = entry => entry.embedUrl || 'https://drive.google.com/file/d/' + encodeURIComponent(entry.id) + '/preview';
 
-export function card(entry, type, summary = '', sizes = '(max-width: 44rem) 44vw, (max-width: 116rem) 30vw, 35rem') {
+export function card(entry, type, summary = '', sizes = '(max-width: 32rem) 92vw, (max-width: 44rem) 44vw, (max-width: 116rem) 30vw, 35rem') {
   const image = imagePath(entry);
   const thumbnail = entry.cover?.thumbnail || entry.thumbnail;
   const width = entry.cover?.width || entry.imageWidth;
@@ -147,7 +147,7 @@ export function projectContent(entry, type, summary = '', neighbors = [], copy =
   const preview = film || previewImage ? `<a class="pill primary" href="${source}" data-media="${type}" data-title="${title}" data-image="${esc(previewImage)}"${film ? ' data-frame="' + esc(videoFrame(entry)) + '"' : ''}>${esc(previewText)}</a>` : '';
   const more = neighbors.length ? `<section class="shell project-related" aria-labelledby="related-heading">
     <div class="section-head"><h2 id="related-heading">More in ${esc(archive.toLowerCase())}</h2><a class="pill" href="/work/${type}/">View all</a></div>
-    <div class="project-related-grid ${type}-grid">${neighbors.map(item => card(item,type,'','(max-width: 44rem) 44vw, (max-width: 116rem) 50vw, 58rem')).join('')}</div>
+    <div class="project-related-grid ${type}-grid">${neighbors.map(item => card(item,type,'','(max-width: 32rem) 92vw, (max-width: 116rem) 50vw, 58rem')).join('')}</div>
   </section>` : '';
   return `<article class="shell project-page">
     <nav class="project-trail" aria-label="Breadcrumb"><a class="subtle-link" href="/work/">${esc(copy.navWork)}</a><span aria-hidden="true">/</span><a class="subtle-link" href="/work/${type}/">${esc(archive)}</a></nav>
@@ -298,7 +298,7 @@ export function renderPortfolio(site, work = {design:[], films:[]}, {origin = ""
   const externalReel = site.reelUrl && projectSource('film',site.reelUrl);
   const reelMedia = `href="${esc(externalReel?.url || '/assets/hero.mp4')}" data-media="${externalReel ? 'film' : 'reel'}" data-title="${esc(copy.reelTitle)}" data-image="${esc(poster)}"${externalReel ? ' data-frame="' + esc(externalReel.embed) + '"' : ' data-video="/assets/hero.mp4"'}`;
   const reel = () => `<a class="reel-tile glass" data-tilt="reel" ${reelMedia}>
-    <img src="${esc(poster)}"${poster === '/assets/covers/showreel.webp' ? ' srcset="/assets/covers/showreel-small.webp 800w, /assets/covers/showreel.webp 1600w" sizes="(max-width: 44rem) 92vw, (max-width: 116rem) 90vw, 108rem"' : ''} alt="" loading="lazy" decoding="async" width="1600" height="680">
+    <img src="${esc(poster)}"${poster === '/assets/covers/showreel.webp' ? ' srcset="/assets/covers/showreel-small.webp 800w, /assets/covers/showreel.webp 1600w" sizes="(max-width: 44rem) 92vw, (max-width: 116rem) 90vw, 108rem" width="1600" height="680"' : ''} alt="" loading="lazy" decoding="async">
     <span class="reel-caption"><span class="play" aria-hidden="true"></span><span>${esc(site.media.poster || site.reelUrl ? copy.heroReel : 'Play ' + copy.reelTitle.toLowerCase())}</span></span>
   </a>`;
 
