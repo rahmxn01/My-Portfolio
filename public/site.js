@@ -251,7 +251,8 @@ if (form) {
     event.preventDefault();
     const data = new FormData(form);
     const service = data.get('service');
-    const brief = data.get('brief').trim();
+    const brief = String(data.get('brief') ?? '').replace(/\r\n?/g,'\n')
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').slice(0,1300).trim();
     const subject = service ? 'Project inquiry · ' + service : 'Project inquiry';
     const greeting = 'Hi ' + form.dataset.contactName + ',\n\n';
     const body = greeting + brief;
@@ -263,7 +264,7 @@ if (form) {
       return;
     }
     status.textContent = 'If your email app doesn’t open, use the email address below the form.';
-    location.href = 'mailto:' + form.dataset.email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    location.href = form.dataset.email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
   });
   if (navigator.clipboard?.writeText) {
     copy.hidden = false;

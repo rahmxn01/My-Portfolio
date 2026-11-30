@@ -32,11 +32,17 @@ function handleSubmit(form, onSubmit) {
 }
 
 if (login) {
-  handleSubmit(login, async fields => {
+  handleSubmit(login, async () => {
     setStatus('Signing in…');
-    await requestJson('/admin/api/login', {password:fields.get('password')});
+    const password = login.querySelector('#password').value;
+    const passwordKey = await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+    const salt = Uint8Array.from(login.dataset.salt.match(/../g),byte => Number.parseInt(byte,16));
+    const bits = await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},passwordKey,256);
+    const proof = Array.from(new Uint8Array(bits),byte => byte.toString(16).padStart(2,'0')).join('');
+    await requestJson('/admin/api/login', {proof});
     location.reload();
   });
+  login.querySelector('button[type="submit"]').disabled = false;
 }
 
 function readBase64(blob) {

@@ -170,7 +170,8 @@ export function renderPortfolio(site, work = {design:[], films:[]}, {origin = ""
   const {copy} = site;
   const portrait = siteMediaUrl(site,'portrait');
   const poster = siteMediaUrl(site,'poster');
-  const email = 'mailto:' + site.email;
+  const [mailbox, mailHost] = site.email.split('@');
+  const email = 'mailto:' + encodeURIComponent(mailbox) + '@' + mailHost;
   const links = [['/',copy.navAbout], ['/work/',copy.navWork], ['/services/',copy.navServices], ['/contact/',copy.navContact]];
   const external = ' target="_blank" rel="noopener"';
   const pill = (url, label, style = '', outside = false) =>
@@ -388,7 +389,7 @@ export function renderPortfolio(site, work = {design:[], films:[]}, {origin = ""
     </div>
     <div class="contact-frame glass">
       <h2>${esc(copy.contactForm)}</h2>
-      <form class="inquiry-form" data-email="${esc(site.email)}" data-whatsapp="${esc(site.whatsapp)}" data-contact-name="${esc(site.name === 'Shaquib Rahman' ? 'Rahman' : site.name)}" hidden>
+      <form class="inquiry-form" data-email="${esc(email)}" data-whatsapp="${esc(site.whatsapp)}" data-contact-name="${esc(site.name === 'Shaquib Rahman' ? 'Rahman' : site.name)}" hidden>
         <fieldset><legend>${esc(copy.contactChoice)}</legend><div class="choice-list">
         ${[...site.services.map(service=>service.name),copy.otherService].map(service=>`<label><input type="radio" name="service" value="${esc(service)}"><span>${esc(service)}</span></label>`).join('')}
         </div></fieldset>
@@ -431,8 +432,11 @@ export function renderPortfolio(site, work = {design:[], films:[]}, {origin = ""
   };
 }
 
-const cookieName = '__Host-rahman_admin';
-const sessionSeconds = 6 * 60 * 60;
+const productionHost = 'rahmanicfolio.pages.dev';
+const cookieName = '__Host-rahman_admin_v2';
+const sessionSeconds = 2 * 60 * 60;
+const limitSeconds = 15 * 60;
+const hexBytes = hex => Uint8Array.from(hex.match(/../g), pair => Number.parseInt(pair,16));
 const coverLimit = 384 * 1024;
 const itemLimit = Math.ceil(coverLimit / 3) * 4 + 32768;
 const encoder = new TextEncoder();
@@ -443,14 +447,21 @@ const workRoutes = new Map([
   ['/work/film', ['film']],
 ]);
 const editableRoutes = new Set([...workRoutes.keys(),'/services','/contact']);
-const security = {
+const commonSecurity = {
+  'Strict-Transport-Security': 'max-age=31536000',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
+const security = {
+  ...commonSecurity,
   'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Resource-Policy': 'same-origin',
   'Cache-Control': 'no-store',
   'X-Robots-Tag': 'noindex, nofollow',
 };
-const adminCsp = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; img-src 'self' blob:; form-action 'self'; connect-src 'self';";
+const adminCsp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; img-src 'self' blob:; form-action 'self'; connect-src 'self';";
 let schemaReady;
 
 const sql = [
@@ -516,15 +527,20 @@ function fromBase64(text) {
   for (let index = 0; index < bytes.length; index++) bytes[index] = binary.charCodeAt(index);
   return bytes;
 }
-const validPassword = (value) => typeof value === 'string' && value.length >= 16 && value.length <= 200;
-
-function signingKey(secret) {
-  return crypto.subtle.importKey('raw', encoder.encode(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign','verify']);
+function authConfig(env) {
+  const parsed = typeof env.ADMIN_AUTH === 'string' && env.ADMIN_AUTH.match(/^v1:([a-f0-9]{32}):([a-f0-9]{64}):([a-f0-9]{64})$/);
+  return parsed ? {salt:parsed[1], digest:hexBytes(parsed[2]), key:hexBytes(parsed[3])} : null;
 }
 
-async function matchesPassword(key, candidate, secret) {
-  const expected = await crypto.subtle.sign('HMAC', key, encoder.encode('password:' + secret));
-  return crypto.subtle.verify('HMAC', key, expected, encoder.encode('password:' + candidate));
+function signingKey(bytes) {
+  return crypto.subtle.importKey('raw', bytes, {name:'HMAC', hash:'SHA-256'}, false, ['sign','verify']);
+}
+
+async function matchesCredential(key, auth, input) {
+  if (typeof input.proof !== 'string' || !/^[a-f0-9]{64}$/.test(input.proof)) return false;
+  const candidate = await crypto.subtle.digest('SHA-256', hexBytes(input.proof));
+  const expected = await crypto.subtle.sign('HMAC', key, auth.digest);
+  return crypto.subtle.verify('HMAC', key, expected, candidate);
 }
 
 function sessionCookie(value, age) {
@@ -541,12 +557,13 @@ async function sessionFingerprint(key, origin, token) {
   return toSafeBase64(await crypto.subtle.sign('HMAC', key, encoder.encode('session:' + origin + ':' + token)));
 }
 
-async function issueCookie(db, key, origin) {
+async function issueCookie(db, key, origin, previous) {
   const token = toSafeBase64(crypto.getRandomValues(new Uint8Array(32)));
   const fingerprint = await sessionFingerprint(key, origin, token);
   const now = Math.floor(Date.now() / 1000);
   await db.batch([
     db.prepare('DELETE FROM admin_sessions WHERE expires <= ?').bind(now),
+    ...(previous ? [db.prepare('DELETE FROM admin_sessions WHERE token = ?').bind(await sessionFingerprint(key,origin,previous))] : []),
     db.prepare('INSERT INTO admin_sessions (token,expires) VALUES (?,?)')
       .bind(fingerprint,now + sessionSeconds),
   ]);
@@ -568,7 +585,7 @@ async function readJson(request, limit) {
   }
   const reader = request.body?.getReader();
   if (!reader) return {failure:error('Enter the required fields.',400)};
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('utf-8',{fatal:true});
   let size = 0;
   let text = '';
   try {
@@ -590,24 +607,34 @@ async function readJson(request, limit) {
   return {failure:error('Enter the required fields.',400)};
 }
 
-async function login(request, env, key, origin) {
-  const {input,failure} = await readJson(request, 4096);
-  if (failure) return failure;
-  if (!validPassword(input.password)) return error('The password is incorrect.',401);
-  const ip = request.headers.get('CF-Connecting-IP') || 'local';
-  const fingerprint = toSafeBase64(await crypto.subtle.sign('HMAC', key, encoder.encode('rate:' + ip)));
-  const slot = Math.floor(Date.now() / 900000);
-  const allowed = await env.WORK_DB.prepare(`INSERT INTO admin_login_limit (fingerprint,time_slot,attempts)
+function quota(db, fingerprint, slot, maximum) {
+  return db.prepare(`INSERT INTO admin_login_limit (fingerprint,time_slot,attempts)
     VALUES (?, ?, 1) ON CONFLICT(fingerprint) DO UPDATE SET
     attempts = CASE WHEN time_slot = excluded.time_slot THEN attempts + 1 ELSE 1 END,
     time_slot = excluded.time_slot
-    WHERE time_slot <> excluded.time_slot OR attempts < 8
-    RETURNING attempts`).bind(fingerprint,slot).first();
-  if (!allowed) return json({error:'Too many attempts. Try again in 15 minutes.'},429,{'Retry-After':'900'});
-  if (!await matchesPassword(key, input.password, env.ADMIN_PASSWORD)) return error('The password is incorrect.',401);
-  await env.WORK_DB.prepare('DELETE FROM admin_login_limit WHERE fingerprint = ? OR time_slot < ?')
+    WHERE time_slot <> excluded.time_slot OR attempts < ?
+    RETURNING attempts`).bind(fingerprint,slot,maximum);
+}
+
+function throttled() {
+  const retry = limitSeconds - Math.floor(Date.now() / 1000) % limitSeconds;
+  return json({error:'Too many requests. Try again shortly.'},429,{'Retry-After':String(retry)});
+}
+
+const quotaSlot = () => Math.floor(Date.now() / 1000 / limitSeconds);
+
+async function login(request, db, auth, key, origin, token) {
+  const {input,failure} = await readJson(request, 4096);
+  if (failure) return failure;
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const fingerprint = 'login:' + toSafeBase64(await crypto.subtle.sign('HMAC', key, encoder.encode('rate:' + ip)));
+  const slot = quotaSlot();
+  if (!await quota(db,fingerprint,slot,8).first()) return throttled();
+  if (!await quota(db,'global-login-v2',slot,96).first()) return throttled();
+  if (!await matchesCredential(key,auth,input)) return error('The password is incorrect.',401);
+  await db.prepare('DELETE FROM admin_login_limit WHERE fingerprint = ? OR time_slot < ?')
     .bind(fingerprint,slot - 96).run();
-  return json({ok:true},200,{'Set-Cookie':await issueCookie(env.WORK_DB,key,origin)});
+  return json({ok:true},200,{'Set-Cookie':await issueCookie(db,key,origin,token)});
 }
 
 function projectSource(type, value) {
@@ -648,10 +675,11 @@ function validCover(value) {
 }
 
 function siteText(value,limit,label,required = false) {
-  if (typeof value !== 'string' || value.length > limit || (required && !value.trim())) {
+  const normalized = typeof value === 'string' ? value.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').trim() : '';
+  if (typeof value !== 'string' || value.length > limit || (required && !normalized)) {
     throw new Error(label + ' must ' + (required ? 'be filled in and ' : '') + 'use at most ' + limit + ' characters.');
   }
-  return value.trim().replace(/\r\n?/g,'\n');
+  return normalized;
 }
 
 function siteRows(rows,key,label,fields) {
@@ -779,11 +807,11 @@ async function saveSite(request,db) {
 }
 
 async function siteMedia(request,db,slot) {
-  if (!db || !mediaFields.some(([key])=>key === slot)) return new Response(null,{status:404});
+  if (!db || !mediaFields.some(([key])=>key === slot)) return error('Not found.',404);
   const row = await projectQuery(db,() => db.prepare('SELECT revision,image FROM site_media WHERE slot = ?').bind(slot).first());
-  if (!row) return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
+  if (!row) return error('Not found.',404);
   const etag = '"site-' + slot + '-' + row.revision + '"';
-  const headers = {'Content-Type':'image/webp','Cache-Control':'public, no-cache','X-Content-Type-Options':'nosniff',ETag:etag};
+  const headers = {...commonSecurity,'Content-Type':'image/webp','Cache-Control':'public, no-cache',ETag:etag};
   if (request.headers.get('If-None-Match') === etag) return new Response(null,{status:304,headers});
   return new Response(request.method === 'HEAD' ? null : fromBase64(row.image),{headers});
 }
@@ -928,16 +956,16 @@ async function changeProject(request,db,action) {
 }
 
 async function coverImage(request, db, id, type) {
-  if (!db) return new Response(null,{status:404});
+  if (!db) return error('Not found.',404);
   const found = await projectQuery(db,() => db.prepare(`WITH target(id,type) AS (VALUES (?,?))
     SELECT COALESCE(c.cover,w.cover) AS cover, c.removed, COALESCE(c.revision,0) AS revision
     FROM target t LEFT JOIN portfolio_work w ON w.id = t.id AND (t.type IS NULL OR t.type = w.type)
     LEFT JOIN portfolio_project_changes c ON c.id = t.id AND c.type = COALESCE(t.type,w.type)`).bind(id,type || null).first());
-  if (!found?.cover || found.removed) return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
+  if (!found?.cover || found.removed) return error('Not found.',404);
   const etag = '"' + (type || 'work') + '-' + id + '-' + found.revision + '"';
   const headers = {
+    ...commonSecurity,
     'Content-Type':'image/webp',
-    'X-Content-Type-Options':'nosniff',
     'Cache-Control':'public, no-cache',
     ETag:etag,
   };
@@ -949,6 +977,8 @@ async function reelVideo(request, assets) {
   const asset = await assets.fetch(request);
   if (asset.status !== 200) return asset;
   const headers = new Headers(asset.headers);
+  for (const [name,value] of Object.entries(commonSecurity)) headers.set(name,value);
+  headers.delete('Access-Control-Allow-Origin');
   headers.set('Accept-Ranges', 'bytes');
   const range = request.method === 'GET' && request.headers.get('Range')?.match(/^bytes=(\d*)-(\d*)$/i);
   const validator = request.headers.get('If-Range');
@@ -974,16 +1004,14 @@ async function reelVideo(request, assets) {
 }
 
 const publicHeaders = {
+  ...commonSecurity,
   'Content-Type':'text/html; charset=utf-8',
   'Cache-Control':'no-store',
-  'X-Content-Type-Options':'nosniff',
   'Referrer-Policy':'strict-origin-when-cross-origin',
-  'X-Frame-Options':'DENY',
-  'Permissions-Policy':'camera=(), microphone=(), geolocation=()',
-  'Content-Security-Policy':"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; frame-src https://drive.google.com https://www.youtube-nocookie.com; img-src 'self'; form-action 'self';",
+  'Content-Security-Policy':"default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; frame-src https://drive.google.com https://www.youtube-nocookie.com; img-src 'self'; form-action 'self'; upgrade-insecure-requests;",
 };
 
-const renderOptions = url => ({origin:url.origin,preview:url.hostname !== 'rahmanicfolio.pages.dev'});
+const renderOptions = url => ({origin:url.origin,preview:url.hostname !== productionHost});
 
 function portfolioWork(catalog,types) {
   const work = {design:[], films:[], recentDesign:[], recentFilm:[]};
@@ -1039,7 +1067,7 @@ async function publicProject(request, env, url, type, id) {
 }
 
 async function liveSitemap(request,env,url) {
-  if (!env.WORK_DB || url.hostname !== 'rahmanicfolio.pages.dev') return env.ASSETS.fetch(request);
+  if (!env.WORK_DB || url.hostname !== productionHost) return env.ASSETS.fetch(request);
   const catalog = await projectQuery(env.WORK_DB,() => readCatalog(env.WORK_DB));
   const paths = ['/', '/work/', '/work/design/', '/work/film/', '/services/', '/contact/'];
   for (const entry of [...originalProjects,...catalog.managed]) {
@@ -1047,14 +1075,14 @@ async function liveSitemap(request,env,url) {
   }
   const entries = paths.map(path => '<url><loc>' + esc(url.origin + path) + '</loc></url>').join('');
   return new Response(request.method === 'HEAD' ? null : '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>\n',
-    {headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'no-store'}});
+    {headers:{...commonSecurity,'Content-Type':'application/xml; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
 }
 
-const loginForm = `<h1>Work admin</h1>
-  <form id="admin-login" method="post" action="/admin/api/login">
+const loginForm = auth => `<h1>Work admin</h1>
+  <form id="admin-login" method="post" action="/admin/api/login" data-salt="${auth.salt}">
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" required minlength="16" maxlength="200" autocomplete="current-password">
-    <button class="pill primary" type="submit">Sign in</button>
+    <input id="password" type="password" required minlength="16" maxlength="200" autocomplete="current-password">
+    <button class="pill primary" type="submit" disabled>Sign in</button>
   </form>
   <noscript><p>Enable JavaScript to sign in.</p></noscript>`;
 
@@ -1139,35 +1167,54 @@ function adminPage(body, status = 200) {
 </main></body></html>`,{status,headers:{...security,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':adminCsp}});
 }
 
+const adminMethods = new Map([
+  ['/admin','GET'],['/admin/site','GET'],['/admin/api/projects','GET'],
+  ['/admin/api/site','GET, POST'],['/admin/api/login','POST'],['/admin/api/logout','POST'],
+  ['/admin/api/work','POST'],['/admin/api/work/edit','POST'],
+  ['/admin/api/work/delete','POST'],['/admin/api/work/restore','POST'],
+]);
+
+function allowedOrigin(request,url) {
+  const origin = request.headers.get('Origin');
+  const fetchSite = request.headers.get('Sec-Fetch-Site');
+  return (origin ? origin === url.origin : request.method !== 'POST') &&
+    (!fetchSite || fetchSite === 'same-origin' || fetchSite === 'none');
+}
+
 async function handleAdmin(request, env, url, route) {
+  if (url.hostname !== productionHost || url.protocol !== 'https:') return error('Not found.',404);
+  const methods = adminMethods.get(route);
+  if (!methods) return error('Not found.',404);
   const customizing = route === '/admin/site';
   const home = route === '/admin' || customizing;
   const listing = route === '/admin/api/projects';
   const siteSettings = route === '/admin/api/site';
-  const methodAllowed = home || listing ? request.method === 'GET' : request.method === 'POST' || (siteSettings && request.method === 'GET');
-  if (!methodAllowed) return error('Method not allowed.',405);
-  if (request.method === 'POST' && request.headers.get('Origin') !== url.origin) return error('Request origin is not allowed.',403);
+  if (!home && !allowedOrigin(request,url)) return error('Request origin is not allowed.',403);
+  if (!methods.split(', ').includes(request.method)) return json({error:'Method not allowed.'},405,{Allow:methods});
   if (!env.WORK_DB) {
     return home ? adminPage('<h1>Work storage unavailable</h1><p>Connect the Work database in Cloudflare to continue.</p>',503) : error('Work storage unavailable.',503);
   }
-  if (!validPassword(env.ADMIN_PASSWORD)) {
-    return home ? adminPage('<h1>Admin setup required</h1><p>Set the admin password in Cloudflare to enable sign-in.</p>',503) : error('Admin setup required.',503);
+  const auth = authConfig(env);
+  if (!auth) {
+    return home ? adminPage('<h1>Admin setup required</h1><p>Configure the admin credential in Cloudflare to enable sign-in.</p>',503) : error('Admin setup required.',503);
   }
   const token = cookieValue(request);
   const signingIn = route === '/admin/api/login';
   let session;
   if (signingIn || token) {
     await ensureSchema(env.WORK_DB);
-    const key = await signingKey(env.ADMIN_PASSWORD);
-    if (signingIn) return login(request,env,key,url.origin);
+    const key = await signingKey(auth.key);
+    if (signingIn) return login(request,env.WORK_DB,auth,key,url.origin,token);
     session = await getSession(token,env.WORK_DB,key,url.origin);
   }
   if (route === '/admin/api/logout') {
     if (session) await env.WORK_DB.prepare('DELETE FROM admin_sessions WHERE token = ?').bind(session.token).run();
     return json({ok:true},200,{'Set-Cookie':sessionCookie('',0)});
   }
-  if (home) return adminPage(session ? (customizing ? siteEditor : editor) : loginForm);
+  if (home) return adminPage(session ? (customizing ? siteEditor : editor) : loginForm(auth));
   if (!session) return error('Sign in to publish.',401);
+  const writing = request.method === 'POST';
+  if (!await quota(env.WORK_DB,(writing ? 'write:' : 'read:') + session.token,quotaSlot(),writing ? 32 : 180).first()) return throttled();
   if (listing) return listProjects(env.WORK_DB);
   if (siteSettings) return request.method === 'GET' ? getSiteEditor(env.WORK_DB) : saveSite(request,env.WORK_DB);
   if (route === '/admin/api/work') return publish(request,env.WORK_DB);
@@ -1180,20 +1227,23 @@ export default {
     const url = new URL(request.url);
     const route = url.pathname.replace(/\/index\.html$/,'/').replace(/\/$/,'') || '/';
     try {
-      if (route === '/admin' || route === '/admin/site' || route.startsWith('/admin/api/')) return await handleAdmin(request,env,url,route);
+      if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+        return await handleAdmin(request,env,url,url.pathname.replace(/\/$/,''));
+      }
       if (url.pathname === '/assets/hero.mp4' && ['GET','HEAD'].includes(request.method)) return await reelVideo(request, env.ASSETS);
       const read = request.method === 'GET' || request.method === 'HEAD';
       if (read && route === '/sitemap.xml') return await liveSitemap(request,env,url);
       const cover = url.pathname.match(/^\/api\/work\/covers\/(?:(design|film)\/)?([\w-]{1,120})\.webp$/);
-      if (read && cover) return await coverImage(request,env.WORK_DB,cover[2],cover[1]);
+      if (cover) return read ? await coverImage(request,env.WORK_DB,cover[2],cover[1]) : json({error:'Method not allowed.'},405,{Allow:'GET, HEAD'});
       const project = route.match(/^\/work\/(design|film)\/([\w-]{1,120})$/);
       if (read && project) return await publicProject(request,env,url,project[1],project[2]);
       const media = route.match(/^\/api\/site\/media\/([a-z]+)\.webp$/);
-      if (read && media) return await siteMedia(request,env.WORK_DB,media[1]);
+      if (media) return read ? await siteMedia(request,env.WORK_DB,media[1]) : json({error:'Method not allowed.'},405,{Allow:'GET, HEAD'});
+      if (route === '/api' || route.startsWith('/api/') || route === '/work/project-shell') return error('Not found.',404);
       if (read && editableRoutes.has(route)) return await publicPage(request,env,url,route);
       return env.ASSETS.fetch(request);
-    } catch (exception) {
-      console.error('Work editor request failed:', exception.message);
+    } catch {
+      console.error('Portfolio request failed.');
       return route === '/admin' || route === '/admin/site'
         ? adminPage('<h1>Work admin unavailable</h1><p>Try again shortly.</p>',503)
         : error('Work storage is temporarily unavailable.',503);
