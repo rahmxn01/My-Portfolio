@@ -24,16 +24,36 @@ for (const [type,entries] of [['design',ordered(work.design,site.featuredDesign)
 }
 
 const publicDirectory = fileURLToPath(new URL('./public/',import.meta.url));
-const rootFiles = new Set(['_headers','_redirects','_routes.json','_worker.js','admin.css','admin.js','site-admin.js',
-  'site.css','site.js','theme.js','google98375f5ed01e5fa9.html']);
+const allowedPaths = new Set(['','assets','assets/covers','_headers','_redirects','_routes.json','_worker.js',
+  'admin.css','admin.js','site-admin.js','site.css','site.js','theme.js','google98375f5ed01e5fa9.html',
+  'assets/dm-sans.woff2','assets/OFL-DM-Sans.txt']);
+const mediaPath = /^(?:assets\/[\w-]+\.(?:webp|png|mp4)|assets\/covers\/[\w-]+\.webp)$/i;
+const copiedFiles = new Set();
 await rm(output,{recursive:true,force:true});
 await cp(publicDirectory,output,{recursive:true,async filter(source) {
-  const [folder,name,...descendants] = relative(publicDirectory,source).split(sep);
-  const asset = folder === 'assets' && !descendants.length && (name === undefined ||
-    /^[\w-]+\.(?:webp|png|mp4)$/i.test(name) || name === 'dm-sans.woff2' || name === 'OFL-DM-Sans.txt');
-  if (!(folder === '' || asset || (name === undefined && rootFiles.has(folder)))) return false;
-  return !(await lstat(source)).isSymbolicLink();
+  const name = relative(publicDirectory,source).split(sep).join('/');
+  if (!allowedPaths.has(name) && !mediaPath.test(name)) return false;
+  const entry = await lstat(source);
+  if (entry.isFile()) copiedFiles.add('/' + name);
+  return entry.isFile() || entry.isDirectory();
 }});
+// Check rendered references and the covers applied by the Worker to managed projects.
+const requiredMedia = new Set();
+for (const [,html] of pages) {
+  for (const [,attribute,value] of html.matchAll(/\b(src|srcset|href|content|data-image|data-video)="([^"]+)"/g)) {
+    const urls = attribute === 'srcset' ? value.split(',').map(item => item.trim().split(/\s+/,1)[0]) : [value];
+    for (const url of urls) {
+      const path = origin && url.startsWith(origin + '/') ? url.slice(origin.length) : url;
+      if (path.startsWith('/assets/')) requiredMedia.add(path.split(/[?#]/,1)[0]);
+    }
+  }
+}
+for (const {image,thumbnail} of Object.values(work.publishedCovers || {})) {
+  for (const name of [image,thumbnail]) if (name) requiredMedia.add('/assets/' + name);
+}
+const missingMedia = [...requiredMedia].filter(name => !copiedFiles.has(name));
+if (missingMedia.length) throw new Error('Missing media in the deployment: ' + missingMedia.join(', '));
+
 const worker = new URL('_worker.js',output);
 let source = await readFile(worker,'utf8');
 for (const [marker, binding, value] of [
